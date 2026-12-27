@@ -142,6 +142,13 @@ npm run build       # compile to dist/
 
 Non-negotiable invariants: fail-closed on every error path, a pure deterministic evaluator (no LLM, no network, no clock), zero-bypass credentials, hash-bound single-use approvals, and a tamper-evident audit log written before anything is forwarded. See [docs/security-model.md](docs/security-model.md).
 
+
+## Deploying MCP in Production?
+
+We're onboarding **3 Design Partners** for fail-closed MCP runtime guardrails (`gatezero run`) and offline-verifiable OWASP MCP08 signed audit receipts (`ActionReceipt v1`).
+
+→ **Book a free 15-min offline MCP security audit:** https://cal.com/gatezero/15-min-mcp-security-audit
+
 ## License
 
 Apache-2.0
