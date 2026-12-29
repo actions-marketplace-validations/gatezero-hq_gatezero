@@ -178,8 +178,8 @@
       </p>
       <div class="stats-grid" id="statsGrid">
         <div class="stat-card"><div class="stat-val danger" id="statAnyRisk">—</div><div class="stat-label">Ship ≥1 High/Medium default config risk</div></div>
-        <div class="stat-card"><div class="stat-val danger" id="statUnpinned">—</div><div class="stat-label">Recommend unpinned <code>npx</code>/<code>uvx</code>/Docker</div></div>
-        <div class="stat-card"><div class="stat-val warn" id="statPlaintext">—</div><div class="stat-label">Put plaintext API keys in JSON config</div></div>
+        <div class="stat-card"><div class="stat-val danger" id="statUnpinned">—</div><div class="stat-label">Show unpinned <code>npx</code>/<code>uvx</code>/Docker packages</div></div>
+        <div class="stat-card"><div class="stat-val warn" id="statPlaintext">—</div><div class="stat-label">README templates show API keys in plaintext JSON (placeholder examples; 0 real credentials exposed)</div></div>
         <div class="stat-card"><div class="stat-val" id="statGradeDF">—</div><div class="stat-label">Scored <strong>D</strong> or <strong>F</strong> on default quickstart</div></div>
       </div>
     </header>
@@ -237,8 +237,8 @@
               </ul>
             </div>
             <div class="cmd-box">
-              <span>npx gatezero-core@0.3.5 scan</span>
-              <button class="btn" style="padding:4px 10px; font-size:0.76rem;" onclick="copyText('npx gatezero-core@0.3.5 scan', this)">Copy CLI</button>
+              <span>npx gatezero-core@0.3.6 scan</span>
+              <button class="btn" style="padding:4px 10px; font-size:0.76rem;" onclick="copyText('npx gatezero-core@0.3.6 scan', this)">Copy CLI</button>
             </div>
           </div>
         </div>
@@ -333,6 +333,99 @@
       return "F";
     }
 
+    // --- Secret detection: a port of src/scan/secrets.ts. Change both together. ---
+    const KNOWN_SECRETS = [
+      /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----/g,
+      /\bsk-ant-[A-Za-z0-9_-]{20,}/g,
+      /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g,
+      /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
+      /\b(gh[pousr]_)[A-Za-z0-9]{30,}/g,
+      /\b((?:sk|rk)_(?:live|test)_)[A-Za-z0-9]{10,}/g,
+      /\b(xox[abposr]-)[A-Za-z0-9-]{10,}/g,
+      /\b(AKIA|ASIA)[0-9A-Z]{16}\b/g,
+      /\bAIza[0-9A-Za-z_-]{35}\b/g,
+      /\bglpat-[A-Za-z0-9_-]{20,}/g,
+      /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+      /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/ig,
+    ];
+    /** AWS's published documentation credentials. */
+    const AWS_EXAMPLE = /^(?:(?:AKIA|ASIA)[0-9A-Z]{9}EXAMPLE|wJalrXUtnFEMI\/K7MDENG\/bPxRfiCYEXAMPLEKEY)$/;
+    /** `your_api_token`, `REPLACE_ME_WITH_TOKEN`: a placeholder verb followed only by plain words (a digit-bearing part is not a word). */
+    const PLACEHOLDER_PHRASE = /^(?:your|insert|replace|enter|put|add|todo|changeme|change_me|placeholder|example|sample|dummy|fake|redacted|path_to)(?:[-_][A-Za-z]{1,14}|[-_]\d{1,2})+$/i;
+    /** `ghp_your_token_here`, `sk-ant-your-key`: the same behind a vendor prefix. */
+    const VENDOR_PREFIX = /^(?:[A-Za-z][A-Za-z0-9]{1,9}[-_]){1,2}(?=(?:your|replace|insert)[-_])/i;
+    const DB_URI = /\b(postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver|clickhouse):\/\/([^\s:@/]*):([^\s@/]+)@/gi;
+    const SENSITIVE_NAME = /(token|secret|passw(or)?d|passwd|api[-_]?key|apikey|access[-_]?key|private[-_]?key|credential|auth|cookie|session[-_]?key|client[-_]?secret|dsn|connection[-_]?string)/i;
+
+    function isDummyCredential(token) {
+      if (AWS_EXAMPLE.test(token)) return true;
+      if (PLACEHOLDER_PHRASE.test(token) || PLACEHOLDER_PHRASE.test(token.replace(VENDOR_PREFIX, ""))) return true;
+      // Filler: a run of 8+ x / * that makes up at least half of the token.
+      const filler = Math.max(0, ...(token.match(/x{8,}|\*{8,}/gi) ?? []).map((run) => run.length));
+      return filler * 2 >= token.length && filler > 0;
+    }
+
+    /** A file path names where a secret lives. A bare leading "/" is not enough: base64 keys can start with one. */
+    function isFilePath(v) {
+      if (/^(?:~|\.{1,2})[\\/]/.test(v) || /^[A-Za-z]:[\\/]/.test(v) || /^file:/i.test(v)) return true;
+      return /^\/(?:path|home|Users|etc|run|var|opt|root|tmp|usr|mnt|srv)\//.test(v) || /^\/[^\s]*\.(?:json|pem|key|txt|env|ya?ml|toml|p12|pfx|crt|cer)$/i.test(v);
+    }
+
+    function isPlaceholder(value) {
+      const v = value.trim();
+      if (v.length < 8) return true;
+      if (v.includes("${") || /^\$[A-Za-z_][A-Za-z0-9_]*$/.test(v) || /^%[^%]+%$/.test(v)) return true;
+      if (/^<[^>]*>$/.test(v) || /^\[[^\]]*\]$/.test(v) || /^\{\{.*\}\}$/.test(v)) return true;
+      if (/^\{(?:env|input|secret|file):[^{}]+\}$/i.test(v) || /^\$env:[A-Za-z_][A-Za-z0-9_]*$/i.test(v)) return true;
+      if (isDummyCredential(v) || isFilePath(v)) return true;
+      // Masked samples: `glpat-...`, `sk-ab...yz`, `ntn_****`.
+      if (/^(?:[A-Za-z][A-Za-z0-9]{1,9}[-_]){0,2}[A-Za-z0-9]{0,4}(?:\.{3,}|…|\*{3,})[A-Za-z0-9]{0,4}$/.test(v)) return true;
+      if (/^(op|vault|env|secret|keychain|aws-sm|gcp-sm):/i.test(v)) return true;
+      if (/^(your|my|insert|replace|enter|put|add|todo|changeme|change[-_]me|placeholder|example|sample|dummy|fake|none|null|undefined|redacted)\b/i.test(v)) return true;
+      if (/^(x{4,}|\*{3,}|\.{3,}|-{3,})/i.test(v) || /(x{6,}|\*{4,})$/i.test(v)) return true;
+      if (/^(true|false|on|off|yes|no|enabled|disabled|debug|info|warn|error|production|development|staging|test)$/i.test(v)) return true;
+      return false;
+    }
+
+    /** True if any known credential format in `value` is not a documentation dummy (a dummy never hides a real key). */
+    function hasKnownSecret(value) {
+      for (const re of KNOWN_SECRETS) {
+        for (const m of value.matchAll(re)) {
+          if (!isDummyCredential(m[0].replace(/^Bearer\s+/i, ""))) return true;
+        }
+      }
+      for (const db of value.matchAll(DB_URI)) {
+        if (!isPlaceholder(db[3]) && !/^\$\{|^\$[A-Z_]/i.test(db[3])) return true;
+      }
+      return false;
+    }
+
+    /** A known format anywhere, or a literal, non-placeholder value (for a name that holds credentials). */
+    function isSecretValue(value) {
+      return hasKnownSecret(value) || (!isPlaceholder(value) && !/\s/.test(value.trim()));
+    }
+    /** Credentials in a URL: a known format, a userinfo password, or a sensitive query parameter. */
+    function isSecretUrl(raw) {
+      if (hasKnownSecret(raw)) return true;
+      let url;
+      try { url = new URL(raw); } catch { return false; }
+      let password = url.password;
+      try { password = decodeURIComponent(password); } catch { /* malformed escape: check it as written */ }
+      if (password !== "" && !isPlaceholder(password)) return true;
+      return [...url.searchParams].some(([key, val]) => SENSITIVE_NAME.test(key) && !isPlaceholder(val));
+    }
+
+    /** Redact only the secret parts of a URL; if anything is still detected, redact all of it. */
+    function redactUrl(raw) {
+      const out = raw
+        .replace(/^([a-z][a-z0-9+.-]*:\/\/[^/?#@:]*:)[^/?#]*@/i, (_, head) => head + "${SECRET_FROM_ENV}@")
+        .replace(/([?&])([^=&#]+)=([^&#]*)/g, (all, sep, key, val) =>
+          SENSITIVE_NAME.test(key) || hasKnownSecret(val) ? `${sep}${key}=\${SECRET_FROM_ENV}` : all);
+      return isSecretUrl(out) ? "${MCP_SERVER_URL}" : out;
+    }
+
+    // --- End of secret detection ---
+
     function scanConfigText(raw) {
       const cleaned = raw.replace(/,\s*([}\]])/g, "$1");
       let parsed;
@@ -394,7 +487,7 @@
         if (cfg.env && typeof cfg.env === "object") {
           for (const [k, v] of Object.entries(cfg.env)) {
             const val = String(v ?? "").trim();
-            if (secretKeyRe.test(k) && val && !val.startsWith("${") && !val.startsWith("$")) {
+            if (hasKnownSecret(val) || ((secretKeyRe.test(k) || SENSITIVE_NAME.test(k)) && isSecretValue(val))) {
               findings.push({
                 server: name, rule: "PLAINTEXT_SECRET_CONFIG", severity: "HIGH", penalty: 35,
                 detail: `Plaintext secret in env.${k} stored directly in JSON config.`,
@@ -412,45 +505,71 @@
           }
         }
 
-        // 3. Plaintext Bearer header
+        // 3. Plaintext secret headers
         if (cfg.headers && typeof cfg.headers === "object") {
           for (const [hk, hv] of Object.entries(cfg.headers)) {
             const val = String(hv ?? "").trim();
-            if (/^authorization$/i.test(hk) && /^(bearer|basic)\s+(?!\$\{)/i.test(val)) {
+            const [, scheme = "", credential = val] = /^((?:bearer|basic)\s+)(.+)$/i.exec(val) ?? [];
+            if (hasKnownSecret(val) || (SENSITIVE_NAME.test(hk) && isSecretValue(credential))) {
+              const isAuth = /^authorization$/i.test(hk);
+              const ref = `${scheme}\${${isAuth ? "MCP_AUTH_TOKEN" : hk.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}}`;
               findings.push({
                 server: name, rule: "PLAINTEXT_SECRET_CONFIG", severity: "HIGH", penalty: 35,
-                detail: `Plaintext Authorization header hardcoded in JSON config.`,
-                fix: `Replace with runtime secret injection: "Bearer \${MCP_AUTH_TOKEN}".`
+                detail: `Plaintext ${isAuth ? "Authorization" : `secret in ${hk}`} header hardcoded in JSON config.`,
+                fix: `Replace with runtime secret injection: "${ref}".`
               });
-              if (hardenedServers[name]?.headers) hardenedServers[name].headers[hk] = "Bearer ${MCP_AUTH_TOKEN}";
+              if (hardenedServers[name]?.headers) hardenedServers[name].headers[hk] = ref;
             }
           }
         }
 
-        // 4. Secrets in CLI flags
+        // 4. Secrets in CLI flags, and known tokens / database URLs anywhere in args
+        const hardenedArgs = hardenedServers[name]?.args;
+        let flagValueIdx = -1; // value already reported with the flag before it
         args.forEach((arg, idx) => {
-          if (cliFlagSecretRe.test(arg)) {
+          const next = args[idx + 1] ?? "";
+          const flagValue = arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : (next.startsWith("-") ? "" : next);
+          if (cliFlagSecretRe.test(arg) && isSecretValue(flagValue)) {
             findings.push({
               server: name, rule: "CLI_FLAG_SECRET", severity: "MEDIUM", penalty: 15,
               detail: `Secret passed via CLI flag "${arg.split("=")[0]}" — exposed in ps/Task Manager and debug logs.`,
               fix: `Move secret from CLI args into an injected environment variable.`
             });
-            if (hardenedServers[name]?.args?.[idx] && arg.includes("=")) {
-              const flag = arg.split("=")[0];
-              hardenedServers[name].args[idx] = `${flag}=\${SECRET_FROM_ENV}`;
+            if (arg.includes("=")) hardenedArgs[idx] = `${arg.split("=")[0]}=\${SECRET_FROM_ENV}`;
+            else {
+              hardenedArgs[idx + 1] = "${SECRET_FROM_ENV}";
+              flagValueIdx = idx + 1;
             }
+          } else if (idx !== flagValueIdx && (hasKnownSecret(arg) || (/^[a-z][a-z0-9+.-]*:\/\//i.test(arg) && isSecretUrl(arg)))) {
+            findings.push({
+              server: name, rule: "PLAINTEXT_SECRET_CONFIG", severity: "HIGH", penalty: 35,
+              detail: `Plaintext credential in args[${idx}] — stored in JSON config and exposed in ps/Task Manager.`,
+              fix: `Move it into an injected environment variable or secret manager.`
+            });
+            const inlineFlag = /^--?[A-Za-z0-9_-]+=/.exec(arg)?.[0] ?? "";
+            hardenedArgs[idx] = inlineFlag + "${SECRET_FROM_ENV}";
           }
         });
 
-        // 5. Non-TLS remote URL
-        const remoteUrl = String(cfg.url || cfg.serverUrl || cfg.endpoint || "");
+        // 5. Remote URL: embedded secrets, then non-TLS
+        const urlKey = ["url", "serverUrl", "endpoint"].find(k => cfg[k]);
+        let remoteUrl = urlKey ? String(cfg[urlKey]) : "";
+        if (isSecretUrl(remoteUrl)) {
+          remoteUrl = redactUrl(remoteUrl);
+          findings.push({
+            server: name, rule: "PLAINTEXT_SECRET_CONFIG", severity: "HIGH", penalty: 35,
+            detail: `Plaintext credential embedded in the server ${urlKey}.`,
+            fix: `Send it in a header injected at runtime instead of the URL.`
+          });
+          hardenedServers[name][urlKey] = remoteUrl;
+        }
         if (/^http:\/\/(?!localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])/i.test(remoteUrl)) {
           findings.push({
             server: name, rule: "INSECURE_TRANSPORT", severity: "MEDIUM", penalty: 15,
             detail: `Remote MCP endpoint uses unencrypted HTTP (${remoteUrl}).`,
             fix: `Switch endpoint to HTTPS.`
           });
-          if (hardenedServers[name]?.url) hardenedServers[name].url = remoteUrl.replace(/^http:\/\//i, "https://");
+          hardenedServers[name][urlKey] = remoteUrl.replace(/^http:\/\//i, "https://");
         }
       }
 
@@ -510,8 +629,8 @@
           <pre class="fix-code">${esc(res.hardenedJson)}</pre>
         </div>
         <div class="cmd-box">
-          <span>npx gatezero-core@0.3.5 scan</span>
-          <button class="btn" style="padding:4px 10px; font-size:0.76rem;" onclick="copyText('npx gatezero-core@0.3.5 scan', this)">Copy CLI</button>
+          <span>npx gatezero-core@0.3.6 scan</span>
+          <button class="btn" style="padding:4px 10px; font-size:0.76rem;" onclick="copyText('npx gatezero-core@0.3.6 scan', this)">Copy CLI</button>
         </div>
       `;
       document.getElementById("copyFixBtn")?.addEventListener("click", (e) => copyText(res.hardenedJson, e.target));
@@ -591,7 +710,7 @@
         const df = (s.grades.D || 0) + (s.grades.F || 0);
         document.getElementById("statGradeDF").textContent = `${df}/${s.total_audited}`;
         document.getElementById("auditMeta").textContent =
-          `Last audited: ${s.generated_at} · Scope: Static analysis of default README setup snippets (not server source code). Reproducible via scripts/audit_top100_mcp.py.`;
+          `Last audited: ${s.generated_at} · Scope: Static analysis of default README setup snippets (not server source code). Raw results reproducible via scripts/audit_top100_mcp.py; false positives removed by manual review on ${s.corrected_at}.`;
         renderTable();
       })
       .catch(() => {

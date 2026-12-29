@@ -1,23 +1,24 @@
 ﻿{
   "summary": {
     "generated_at": "2026-12-18",
+    "corrected_at": "2026-12-29",
     "total_audited": 100,
-    "any_risk_count": 80,
-    "any_risk_pct": 80.0,
-    "unpinned_count": 73,
-    "unpinned_pct": 73.0,
-    "plaintext_secret_count": 24,
-    "plaintext_secret_pct": 24.0,
-    "cli_flag_secret_count": 9,
-    "cli_flag_secret_pct": 9.0,
-    "insecure_pattern_count": 11,
-    "insecure_pattern_pct": 11.0,
+    "any_risk_count": 77,
+    "any_risk_pct": 77.0,
+    "unpinned_count": 70,
+    "unpinned_pct": 70.0,
+    "plaintext_secret_count": 23,
+    "plaintext_secret_pct": 23.0,
+    "cli_flag_secret_count": 6,
+    "cli_flag_secret_pct": 6.0,
+    "insecure_pattern_count": 10,
+    "insecure_pattern_pct": 10.0,
     "grades": {
-      "A": 20,
-      "B": 4,
-      "C": 46,
-      "D": 16,
-      "F": 14
+      "A": 23,
+      "B": 3,
+      "C": 47,
+      "D": 15,
+      "F": 12
     }
   },
   "repos": [
@@ -413,20 +414,14 @@
       "url": "https://github.com/hangwin/mcp-chrome",
       "stars": 12601,
       "description": "Chrome MCP Server is a Chrome extension-based Model Context Protocol (MCP) server that exposes your Chrome browser functionality to AI assistants like Claude, e",
-      "score": 60,
-      "grade": "C",
-      "unpinned": true,
+      "score": 90,
+      "grade": "A",
+      "unpinned": false,
       "plaintext_secret": false,
       "cli_flag_secret": false,
       "insecure_pattern": false,
       "has_security_guidance": false,
       "findings": [
-        {
-          "rule": "UNPINNED_EXECUTION",
-          "severity": "HIGH",
-          "penalty": -30,
-          "detail": "unpinned npx (node)"
-        },
         {
           "rule": "NO_SECURITY_GUIDANCE",
           "severity": "LOW",
@@ -1005,11 +1000,11 @@
       "url": "https://github.com/Manavarya09/design-extract",
       "stars": 5351,
       "description": "Extract any website's complete design system with one command. DTCG tokens, semantic+primitive+composite, MCP server for Claude Code/Cursor/Windsurf, multi-plat",
-      "score": 45,
-      "grade": "D",
+      "score": 60,
+      "grade": "C",
       "unpinned": true,
       "plaintext_secret": false,
-      "cli_flag_secret": true,
+      "cli_flag_secret": false,
       "insecure_pattern": false,
       "has_security_guidance": false,
       "findings": [
@@ -1018,12 +1013,6 @@
           "severity": "HIGH",
           "penalty": -30,
           "detail": "unpinned npx (designlang)"
-        },
-        {
-          "rule": "CLI_FLAG_SECRET",
-          "severity": "MEDIUM",
-          "penalty": -15,
-          "detail": "secret via CLI flag (--tokens)"
         },
         {
           "rule": "NO_SECURITY_GUIDANCE",
@@ -1173,12 +1162,12 @@
       "url": "https://github.com/open-webui/mcpo",
       "stars": 4447,
       "description": "A simple, secure MCP-to-OpenAPI proxy server",
-      "score": 0,
+      "score": 15,
       "grade": "F",
       "unpinned": true,
       "plaintext_secret": true,
       "cli_flag_secret": true,
-      "insecure_pattern": true,
+      "insecure_pattern": false,
       "has_security_guidance": false,
       "findings": [
         {
@@ -1198,12 +1187,6 @@
           "severity": "MEDIUM",
           "penalty": -15,
           "detail": "secret via CLI flag (--api-key)"
-        },
-        {
-          "rule": "INSECURE_INSTALL_OR_TRANSPORT",
-          "severity": "MEDIUM",
-          "penalty": -15,
-          "detail": "non-TLS remote endpoint (http://api.example.com/mcp)"
         },
         {
           "rule": "NO_SECURITY_GUIDANCE",
@@ -1266,21 +1249,14 @@
       "url": "https://github.com/googleanalytics/google-analytics-mcp",
       "stars": 4006,
       "description": "MCP server for Google Analytics. Lets AI assistants like Gemini and Claude query Google Analytics reports, realtime data, and account/property info via the Admi",
-      "score": 85,
-      "grade": "B",
+      "score": 100,
+      "grade": "A",
       "unpinned": false,
       "plaintext_secret": false,
-      "cli_flag_secret": true,
+      "cli_flag_secret": false,
       "insecure_pattern": false,
       "has_security_guidance": true,
-      "findings": [
-        {
-          "rule": "CLI_FLAG_SECRET",
-          "severity": "MEDIUM",
-          "penalty": -15,
-          "detail": "secret via CLI flag (--set-secrets)"
-        }
-      ]
+      "findings": []
     },
     {
       "repo": "mixelpixx/KiCAD-MCP-Server",
@@ -1301,21 +1277,14 @@
       "url": "https://github.com/helloHub1212/dsh-windows-mcp",
       "stars": 3922,
       "description": "Windows desktop automation for DeepSeek Harness: the in-box MCP client bridge mounted against CursorTouch/Windows-MCP, with an off-by-default Computer Use switc",
-      "score": 70,
-      "grade": "C",
-      "unpinned": true,
+      "score": 100,
+      "grade": "A",
+      "unpinned": false,
       "plaintext_secret": false,
       "cli_flag_secret": false,
       "insecure_pattern": false,
       "has_security_guidance": true,
-      "findings": [
-        {
-          "rule": "UNPINNED_EXECUTION",
-          "severity": "HIGH",
-          "penalty": -30,
-          "detail": "unpinned uvx (windows-mcp)"
-        }
-      ]
+      "findings": []
     },
     {
       "repo": "grafana/mcp-grafana",
@@ -2015,20 +1984,14 @@
       "url": "https://github.com/coleam00/mcp-crawl4ai-rag",
       "stars": 2274,
       "description": "Web Crawling and RAG Capabilities for AI Agents and AI Coding Assistants",
-      "score": 30,
-      "grade": "F",
-      "unpinned": true,
+      "score": 60,
+      "grade": "C",
+      "unpinned": false,
       "plaintext_secret": true,
       "cli_flag_secret": false,
       "insecure_pattern": false,
       "has_security_guidance": false,
       "findings": [
-        {
-          "rule": "UNPINNED_EXECUTION",
-          "severity": "HIGH",
-          "penalty": -30,
-          "detail": "unpinned docker (mcp/crawl4ai)"
-        },
         {
           "rule": "PLAINTEXT_SECRET_CONFIG",
           "severity": "HIGH",
@@ -2219,10 +2182,10 @@
       "url": "https://github.com/anysearch-ai/anysearch-mcp-server",
       "stars": 2060,
       "description": "Unified real-time search MCP server supporting general web search, vertical domain search, parallel batch search, and full-page URL content extraction.",
-      "score": 40,
-      "grade": "D",
+      "score": 70,
+      "grade": "C",
       "unpinned": true,
-      "plaintext_secret": true,
+      "plaintext_secret": false,
       "cli_flag_secret": false,
       "insecure_pattern": false,
       "has_security_guidance": true,
@@ -2232,12 +2195,6 @@
           "severity": "HIGH",
           "penalty": -30,
           "detail": "unpinned npx (@deepseek-ai/dsh)"
-        },
-        {
-          "rule": "PLAINTEXT_SECRET_CONFIG",
-          "severity": "HIGH",
-          "penalty": -30,
-          "detail": "plaintext Bearer header in JSON"
         }
       ]
     },
@@ -2471,11 +2428,11 @@
       "url": "https://github.com/punkpeye/mcp-remote",
       "stars": 1709,
       "description": "Connect an MCP Client that only supports local (stdio) servers to a Remote MCP Server.",
-      "score": 25,
-      "grade": "F",
+      "score": 40,
+      "grade": "D",
       "unpinned": true,
       "plaintext_secret": true,
-      "cli_flag_secret": true,
+      "cli_flag_secret": false,
       "insecure_pattern": false,
       "has_security_guidance": true,
       "findings": [
@@ -2490,12 +2447,6 @@
           "severity": "HIGH",
           "penalty": -30,
           "detail": "plaintext env (AUTH_TOKEN)"
-        },
-        {
-          "rule": "CLI_FLAG_SECRET",
-          "severity": "MEDIUM",
-          "penalty": -15,
-          "detail": "secret via CLI flag (--token-endpoint)"
         }
       ]
     },

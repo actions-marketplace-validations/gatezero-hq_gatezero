@@ -1,3 +1,9 @@
+# WARNING: do not rerun this script over the published results.
+# Its detection rules predate the manual verification of 2026-12-29, which removed
+# 8 false positives. Running it overwrites the corrected docs/top-100-data.json and
+# docs/top-100-mcp-audit.md with uncorrected numbers. Update the rules first, or
+# review and re-apply the corrections by hand (see the note in top-100-mcp-audit.md).
+
 import concurrent.futures
 import datetime
 import json

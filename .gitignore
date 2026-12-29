@@ -31,4 +31,7 @@ Thumbs.db
 # Local live-testing sandbox (keys, audit logs, workspace)
 sandbox/
 
+# Local audit evidence (may hold undisclosed vulnerability details)
+audit_output/
+
 CLAUDE.md

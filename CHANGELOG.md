@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.6
+
+### Fixed
+
+- `scan`: placeholders are no longer reported as CRITICAL plaintext secrets: `your_api_token`, `REPLACE_ME_WITH_TOKEN`, AWS documentation keys, `ghp_xxxx...`, masked samples, variable references and file paths. Unclear values are still flagged.
+- `scan`: every match in a value is checked, so a dummy cannot hide a real key next to it.
+- Browser scanner (`docs/index.html`): same placeholder rules as the CLI.
+- Browser scanner: "Copy Redacted JSON" also redacts secrets passed as a separate argument (`"--api-key", "VALUE"`).
+- Browser scanner: detects and redacts secrets in any header, server URLs, database URLs and known tokens in `args`, like the CLI.
+
+### Changed
+
+- Top 100 / Top 28 audits: 9 false positives removed after manual review (Top 100: 70% unpinned, 23% show API keys in JSON templates). The keys shown are placeholders; no real credentials were found.
+
 ## 0.3.5
 
 ### Added

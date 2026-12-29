@@ -35,18 +35,50 @@ const PATTERNS: readonly Pattern[] = [
   { re: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/i, kind: "Bearer token", mask: () => "Bearer [REDACTED]" },
 ];
 
+/** Same patterns, global: every match in a value is checked, so a dummy cannot hide a real key after it. */
+const SCANNERS: readonly Pattern[] = PATTERNS.map((p) => ({ ...p, re: new RegExp(p.re.source, `${p.re.flags}g`) }));
+
+/** AWS's published documentation credentials. */
+const AWS_EXAMPLE = /^(?:(?:AKIA|ASIA)[0-9A-Z]{9}EXAMPLE|wJalrXUtnFEMI\/K7MDENG\/bPxRfiCYEXAMPLEKEY)$/;
+/** `your_api_token`, `REPLACE_ME_WITH_TOKEN`: a placeholder verb followed only by plain words (a digit-bearing part is not a word). */
+const PLACEHOLDER_PHRASE = /^(?:your|insert|replace|enter|put|add|todo|changeme|change_me|placeholder|example|sample|dummy|fake|redacted|path_to)(?:[-_][A-Za-z]{1,14}|[-_]\d{1,2})+$/i;
+/** `ghp_your_token_here`, `sk-ant-your-key`: the same behind a vendor prefix. */
+const VENDOR_PREFIX = /^(?:[A-Za-z][A-Za-z0-9]{1,9}[-_]){1,2}(?=(?:your|replace|insert)[-_])/i;
+
+/**
+ * Text that is certainly a dummy, even in the shape of a known credential.
+ * Deliberately narrower than `isPlaceholder()`: when in doubt it is a secret.
+ */
+function isDummyCredential(token: string): boolean {
+  if (AWS_EXAMPLE.test(token)) return true;
+  if (PLACEHOLDER_PHRASE.test(token) || PLACEHOLDER_PHRASE.test(token.replace(VENDOR_PREFIX, ""))) return true;
+  // Filler: a run of 8+ x / * that makes up at least half of the token.
+  const filler = Math.max(0, ...(token.match(/x{8,}|\*{8,}/gi) ?? []).map((run) => run.length));
+  return filler * 2 >= token.length && filler > 0;
+}
+
+/** A file path names where a secret lives. A bare leading "/" is not enough: base64 keys can start with one. */
+function isFilePath(v: string): boolean {
+  if (/^(?:~|\.{1,2})[\\/]/.test(v) || /^[A-Za-z]:[\\/]/.test(v) || /^file:/i.test(v)) return true;
+  return /^\/(?:path|home|Users|etc|run|var|opt|root|tmp|usr|mnt|srv)\//.test(v) || /^\/[^\s]*\.(?:json|pem|key|txt|env|ya?ml|toml|p12|pfx|crt|cer)$/i.test(v);
+}
+
 /** Connection URI with an embedded password: scheme://user:password@host */
-const DB_URI = /\b(postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver|clickhouse):\/\/([^\s:@/]*):([^\s@/]+)@/i;
+const DB_URI = /\b(postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver|clickhouse):\/\/([^\s:@/]*):([^\s@/]+)@/gi;
 
 /** Env var / header / flag names that hold credentials. */
 export const SENSITIVE_NAME = /(token|secret|passw(or)?d|passwd|api[-_]?key|apikey|access[-_]?key|private[-_]?key|credential|auth|cookie|session[-_]?key|client[-_]?secret|dsn|connection[-_]?string)/i;
 
-/** Values that reference a secret instead of containing it. */
+/** Values that reference a secret (variable, vault, file) or stand in for one, instead of containing it. */
 export function isPlaceholder(value: string): boolean {
   const v = value.trim();
   if (v.length < 8) return true;
   if (v.includes("${") || /^\$[A-Za-z_][A-Za-z0-9_]*$/.test(v) || /^%[^%]+%$/.test(v)) return true;
   if (/^<[^>]*>$/.test(v) || /^\[[^\]]*\]$/.test(v) || /^\{\{.*\}\}$/.test(v)) return true;
+  if (/^\{(?:env|input|secret|file):[^{}]+\}$/i.test(v) || /^\$env:[A-Za-z_][A-Za-z0-9_]*$/i.test(v)) return true;
+  if (isDummyCredential(v) || isFilePath(v)) return true;
+  // Masked samples: `glpat-...`, `sk-ab...yz`, `ntn_****`.
+  if (/^(?:[A-Za-z][A-Za-z0-9]{1,9}[-_]){0,2}[A-Za-z0-9]{0,4}(?:\.{3,}|…|\*{3,})[A-Za-z0-9]{0,4}$/.test(v)) return true;
   if (/^(op|vault|env|secret|keychain|aws-sm|gcp-sm):/i.test(v)) return true;
   if (/^(your|my|insert|replace|enter|put|add|todo|changeme|change[-_]me|placeholder|example|sample|dummy|fake|none|null|undefined|redacted)\b/i.test(v)) return true;
   if (/^(x{4,}|\*{3,}|\.{3,}|-{3,})/i.test(v) || /(x{6,}|\*{4,})$/i.test(v)) return true;
@@ -54,15 +86,17 @@ export function isPlaceholder(value: string): boolean {
   return false;
 }
 
-/** Detect a known credential format anywhere in `value`. */
+/** Detect a known credential format anywhere in `value`, ignoring documentation dummies. */
 export function detectKnownSecret(value: string): SecretHit | null {
-  for (const p of PATTERNS) {
-    const m = p.re.exec(value);
-    if (m !== null) return { kind: p.kind, masked: p.mask(m) };
+  for (const p of SCANNERS) {
+    for (const m of value.matchAll(p.re)) {
+      if (!isDummyCredential(m[0].replace(/^Bearer\s+/i, ""))) return { kind: p.kind, masked: p.mask(m) };
+    }
   }
-  const db = DB_URI.exec(value);
-  if (db !== null && !isPlaceholder(db[3] ?? "") && !/^\$\{|^\$[A-Z_]/i.test(db[3] ?? "")) {
-    return { kind: "database URI with embedded password", masked: `${(db[1] ?? "db").toLowerCase()}://[REDACTED]` };
+  for (const db of value.matchAll(DB_URI)) {
+    if (!isPlaceholder(db[3] ?? "") && !/^\$\{|^\$[A-Z_]/i.test(db[3] ?? "")) {
+      return { kind: "database URI with embedded password", masked: `${(db[1] ?? "db").toLowerCase()}://[REDACTED]` };
+    }
   }
   return null;
 }

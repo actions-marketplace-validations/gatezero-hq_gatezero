@@ -5,21 +5,23 @@
 ## Headline Findings
 
 - **Audited:** Top **100** MCP server repositories on GitHub (by stars) containing client setup configs.
-- **Default risk exposure:** **80.0%** (80/100) ship at least one High or Medium default configuration risk.
-- **Unpinned execution (`npx`/`uvx`/Docker `:latest`):** **73.0%** (73/100)
-- **Plaintext secrets in JSON config:** **24.0%** (24/100)
-- **Secrets passed via CLI flags:** **9.0%** (9/100)
-- **Insecure install / non-TLS pattern:** **11.0%** (11/100)
+- **Default risk exposure:** **77%** (77/100) ship at least one High or Medium default configuration risk.
+- **Unpinned execution (`npx`/`uvx`/Docker `:latest`):** **70%** (70/100)
+- **README templates showing API keys/tokens in plaintext JSON config:** **23%** (23/100). All values are placeholder examples; **0 real credentials were found exposed**.
+- **README examples passing secrets via CLI flags:** **6%** (6/100), also placeholders only.
+- **Insecure install pattern (`curl | sh`):** **10%** (10/100)
+
+> **Correction (2026-12-29):** Manual review removed 8 false positives from the script's raw output (80 any-risk, 73 unpinned, 24 JSON secrets, 9 CLI flags, 11 insecure install); affected scores and grades were recalculated. `PLAINTEXT_SECRET_CONFIG` marks a README *pattern* (a key placed directly in JSON), not a leaked credential.
 
 ## Grade Distribution (A–F)
 
 | Grade | Score Range | Count | Share |
 | :---: | :---: | ---: | ---: |
-| **A** | 90–100 | 20 | 20.0% |
-| **B** | 75–89 | 4 | 4.0% |
-| **C** | 60–74 | 46 | 46.0% |
-| **D** | 40–59 | 16 | 16.0% |
-| **F** | 0–39 | 14 | 14.0% |
+| **A** | 90–100 | 23 | 23.0% |
+| **B** | 75–89 | 3 | 3.0% |
+| **C** | 60–74 | 47 | 47.0% |
+| **D** | 40–59 | 15 | 15.0% |
+| **F** | 0–39 | 12 | 12.0% |
 
 ## Full Scorecard (Sorted by GitHub Stars)
 
@@ -41,7 +43,7 @@
 | 14 | [GLips/Figma-Context-MCP](https://github.com/GLips/Figma-Context-MCP) | 16,458 | **F** | 30 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG`, `NO_SECURITY_GUIDANCE` |
 | 15 | [0x4m4/hexstrike-ai](https://github.com/0x4m4/hexstrike-ai) | 15,241 | **A** | 100 | Clean default config |
 | 16 | [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | 13,065 | **F** | 15 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG`, `CLI_FLAG_SECRET`, `NO_SECURITY_GUIDANCE` |
-| 17 | [hangwin/mcp-chrome](https://github.com/hangwin/mcp-chrome) | 12,601 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
+| 17 | [hangwin/mcp-chrome](https://github.com/hangwin/mcp-chrome) | 12,601 | **A** | 90 | `NO_SECURITY_GUIDANCE` |
 | 18 | [LaurieWired/GhidraMCP](https://github.com/LaurieWired/GhidraMCP) | 12,328 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
 | 19 | [BeehiveInnovations/pal-mcp-server](https://github.com/BeehiveInnovations/pal-mcp-server) | 11,929 | **F** | 30 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG`, `NO_SECURITY_GUIDANCE` |
 | 20 | [mobile-next/mobile-mcp](https://github.com/mobile-next/mobile-mcp) | 11,449 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
@@ -65,18 +67,18 @@
 | 38 | [excalidraw/excalidraw-mcp](https://github.com/excalidraw/excalidraw-mcp) | 5,770 | **A** | 90 | `NO_SECURITY_GUIDANCE` |
 | 39 | [executeautomation/mcp-playwright](https://github.com/executeautomation/mcp-playwright) | 5,686 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
 | 40 | [atilaahmettaner/tradingmcp](https://github.com/atilaahmettaner/tradingmcp) | 5,417 | **D** | 45 | `UNPINNED_EXECUTION`, `INSECURE_INSTALL_OR_TRANSPORT`, `NO_SECURITY_GUIDANCE` |
-| 41 | [Manavarya09/design-extract](https://github.com/Manavarya09/design-extract) | 5,351 | **D** | 45 | `UNPINNED_EXECUTION`, `CLI_FLAG_SECRET`, `NO_SECURITY_GUIDANCE` |
+| 41 | [Manavarya09/design-extract](https://github.com/Manavarya09/design-extract) | 5,351 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
 | 42 | [openclaw/mcporter](https://github.com/openclaw/mcporter) | 5,176 | **C** | 70 | `UNPINNED_EXECUTION` |
 | 43 | [samuelgursky/davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp) | 4,861 | **C** | 70 | `UNPINNED_EXECUTION` |
 | 44 | [makenotion/notion-mcp-server](https://github.com/makenotion/notion-mcp-server) | 4,755 | **F** | 25 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG`, `CLI_FLAG_SECRET` |
 | 45 | [MarkusPfundstein/mcp-obsidian](https://github.com/MarkusPfundstein/mcp-obsidian) | 4,584 | **D** | 40 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG` |
 | 46 | [stickerdaniel/linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) | 4,528 | **F** | 25 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG`, `INSECURE_INSTALL_OR_TRANSPORT` |
-| 47 | [open-webui/mcpo](https://github.com/open-webui/mcpo) | 4,447 | **F** | 0 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG`, `CLI_FLAG_SECRET`, `INSECURE_INSTALL_OR_TRANSPORT`, `NO_SECURITY_GUIDANCE` |
+| 47 | [open-webui/mcpo](https://github.com/open-webui/mcpo) | 4,447 | **F** | 15 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG`, `CLI_FLAG_SECRET`, `NO_SECURITY_GUIDANCE` |
 | 48 | [antvis/mcp-server-chart](https://github.com/antvis/mcp-server-chart) | 4,445 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
 | 49 | [haris-musa/excel-mcp-server](https://github.com/haris-musa/excel-mcp-server) | 4,428 | **C** | 70 | `UNPINNED_EXECUTION` |
-| 50 | [googleanalytics/google-analytics-mcp](https://github.com/googleanalytics/google-analytics-mcp) | 4,006 | **B** | 85 | `CLI_FLAG_SECRET` |
+| 50 | [googleanalytics/google-analytics-mcp](https://github.com/googleanalytics/google-analytics-mcp) | 4,006 | **A** | 100 | Clean default config |
 | 51 | [mixelpixx/KiCAD-MCP-Server](https://github.com/mixelpixx/KiCAD-MCP-Server) | 4,006 | **A** | 100 | Clean default config |
-| 52 | [helloHub1212/dsh-windows-mcp](https://github.com/helloHub1212/dsh-windows-mcp) | 3,922 | **C** | 70 | `UNPINNED_EXECUTION` |
+| 52 | [helloHub1212/dsh-windows-mcp](https://github.com/helloHub1212/dsh-windows-mcp) | 3,922 | **A** | 100 | Clean default config |
 | 53 | [grafana/mcp-grafana](https://github.com/grafana/mcp-grafana) | 3,799 | **D** | 40 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG` |
 | 54 | [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp) | 3,798 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
 | 55 | [Minidoracat/mcp-feedback-enhanced](https://github.com/Minidoracat/mcp-feedback-enhanced) | 3,745 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
@@ -104,7 +106,7 @@
 | 77 | [AminForou/mcp-gsc](https://github.com/AminForou/mcp-gsc) | 2,435 | **B** | 85 | `INSECURE_INSTALL_OR_TRANSPORT` |
 | 78 | [containers/kubernetes-mcp-server](https://github.com/containers/kubernetes-mcp-server) | 2,341 | **C** | 70 | `UNPINNED_EXECUTION` |
 | 79 | [jamubc/gemini-mcp-tool](https://github.com/jamubc/gemini-mcp-tool) | 2,333 | **D** | 45 | `UNPINNED_EXECUTION`, `INSECURE_INSTALL_OR_TRANSPORT`, `NO_SECURITY_GUIDANCE` |
-| 80 | [coleam00/mcp-crawl4ai-rag](https://github.com/coleam00/mcp-crawl4ai-rag) | 2,274 | **F** | 30 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG`, `NO_SECURITY_GUIDANCE` |
+| 80 | [coleam00/mcp-crawl4ai-rag](https://github.com/coleam00/mcp-crawl4ai-rag) | 2,274 | **C** | 60 | `PLAINTEXT_SECRET_CONFIG`, `NO_SECURITY_GUIDANCE` |
 | 81 | [chigwell/telegram-mcp](https://github.com/chigwell/telegram-mcp) | 2,262 | **A** | 100 | Clean default config |
 | 82 | [joshuayoes/ios-simulator-mcp](https://github.com/joshuayoes/ios-simulator-mcp) | 2,248 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
 | 83 | [benborla/mcp-server-mysql](https://github.com/benborla/mcp-server-mysql) | 2,246 | **C** | 70 | `UNPINNED_EXECUTION` |
@@ -113,7 +115,7 @@
 | 86 | [zereight/gitlab-mcp](https://github.com/zereight/gitlab-mcp) | 2,160 | **F** | 25 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG`, `CLI_FLAG_SECRET` |
 | 87 | [microsoft/azure-devops-mcp](https://github.com/microsoft/azure-devops-mcp) | 2,118 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
 | 88 | [mattt/iMCP](https://github.com/mattt/iMCP) | 2,099 | **A** | 100 | Clean default config |
-| 89 | [anysearch-ai/anysearch-mcp-server](https://github.com/anysearch-ai/anysearch-mcp-server) | 2,060 | **D** | 40 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG` |
+| 89 | [anysearch-ai/anysearch-mcp-server](https://github.com/anysearch-ai/anysearch-mcp-server) | 2,060 | **C** | 70 | `UNPINNED_EXECUTION` |
 | 90 | [MicrosoftDocs/mcp](https://github.com/MicrosoftDocs/mcp) | 2,054 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
 | 91 | [CoderGamester/mcp-unity](https://github.com/CoderGamester/mcp-unity) | 2,023 | **A** | 90 | `NO_SECURITY_GUIDANCE` |
 | 92 | [arabold/docs-mcp-server](https://github.com/arabold/docs-mcp-server) | 1,979 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
@@ -123,5 +125,5 @@
 | 96 | [HexRaysSA/ida-mcp](https://github.com/HexRaysSA/ida-mcp) | 1,823 | **C** | 60 | `UNPINNED_EXECUTION`, `NO_SECURITY_GUIDANCE` |
 | 97 | [jau123/MeiGen-AI-Design-MCP](https://github.com/jau123/MeiGen-AI-Design-MCP) | 1,822 | **A** | 90 | `NO_SECURITY_GUIDANCE` |
 | 98 | [bitbonsai/mcpvault](https://github.com/bitbonsai/mcpvault) | 1,767 | **C** | 70 | `UNPINNED_EXECUTION` |
-| 99 | [punkpeye/mcp-remote](https://github.com/punkpeye/mcp-remote) | 1,709 | **F** | 25 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG`, `CLI_FLAG_SECRET` |
+| 99 | [punkpeye/mcp-remote](https://github.com/punkpeye/mcp-remote) | 1,709 | **D** | 40 | `UNPINNED_EXECUTION`, `PLAINTEXT_SECRET_CONFIG` |
 | 100 | [noopstudios/interactive-feedback-mcp](https://github.com/noopstudios/interactive-feedback-mcp) | 1,700 | **A** | 90 | `NO_SECURITY_GUIDANCE` |
