@@ -31,9 +31,9 @@ inputs:
     required: false
     default: "true"
   version:
-    description: "gatezero-core npm version: an exact semver (default 0.3.6), or latest (not recommended: unpinned)."
+    description: "gatezero-core npm version: an exact semver (default 0.4.0), or latest (not recommended: unpinned)."
     required: false
-    default: "0.3.6"
+    default: "0.4.0"
   probe:
     description: "true: also start each stdio server to read its tools/list (--probe). EXECUTES the configured commands."
     required: false
@@ -81,9 +81,9 @@ runs:
           GZ_STRICT="$GZ_FAIL_ON_FINDINGS"
         fi
         if [[ "$GZ_VERSION" == "latest" ]]; then
-          echo "::notice title=GateZero scan::version: latest is not pinned; pin an exact version (e.g. version: 0.3.6) for reproducible CI"
+          echo "::notice title=GateZero scan::version: latest is not pinned; pin an exact version (e.g. version: 0.4.0) for reproducible CI"
         else
-          [[ "$GZ_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "invalid version input (expected latest or an exact semver such as 0.3.6)"
+          [[ "$GZ_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "invalid version input (expected latest or an exact semver such as 0.4.0)"
         fi
         case "$GZ_FORMAT" in sarif|owasp|text|json) ;; *) fail "invalid format input (expected sarif, owasp, text or json)" ;; esac
         case "$GZ_STRICT" in true|false) ;; *) fail "invalid strict input (expected true or false)" ;; esac

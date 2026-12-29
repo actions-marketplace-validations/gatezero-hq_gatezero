@@ -147,7 +147,7 @@ try {
   const a = await call("move_actuator", attack);
   expect(!show("move_actuator", attack, a), "step 3a: attack move should be blocked");
   expect(textOf(a.result).includes("POLICY_VIOLATION"), "step 3a: should be a POLICY_VIOLATION");
-  expect(a.receipt === undefined, "step 3a: a blocked call never executes, so it has no receipt");
+  expect(a.receipt?.effect === "deny", "step 3a: a blocked call should carry a signed deny receipt");
 
   out();
   out(c.bold("  3b. Attacker's fallback: a move that looks harmless and fits every limit"));
@@ -196,8 +196,8 @@ if (receiptStop !== undefined) {
 }
 run("Audit log: every decision (incl. both BLOCKED moves) signed and hash-chained", ["verify-audit", "--file", auditPath, "--public-key", publicKey, "--require-signatures"], true);
 
-// The blocked calls never ran, so there is no ActionReceipt for them: their
-// proof is the signed, hash-chained deny entry in the audit log.
+// Each blocked call returned a signed deny receipt, which links to its signed,
+// hash-chained deny entry in the audit log.
 const entries = (await readFile(auditPath, "utf8")).trim().split("\n").map((l) => JSON.parse(l));
 const denies = entries.filter((e) => e.tool === "move_actuator" && e.effect === "deny");
 expect(denies.length === 2, "audit log should hold exactly the two blocked moves as denies");

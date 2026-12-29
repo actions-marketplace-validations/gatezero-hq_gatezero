@@ -140,7 +140,7 @@ describe("gateway: deterministic information flow control", () => {
     expect(exfil.isError).toBe(true);
     expect(text(exfil)).toMatch(/TAINT_VIOLATION/);
     expect(text(exfil)).toMatch(/rule: send-mail/);
-    expect(exfil._meta?.["gatezero"]).toBeUndefined(); // no receipt for a blocked call
+    expect(receiptOf(exfil)).toMatchObject({ effect: "deny", reasonCode: "TAINT_VIOLATION", policyRuleId: "send-mail" });
     expect(downstreamCalls).toEqual(["read_email"]); // send_email never reached downstream
 
     // Tools that do not need a trusted context keep working.

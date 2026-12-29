@@ -219,9 +219,18 @@ describe("gateway: signed action receipts", () => {
     expect((await entries()).filter((e) => e.eventType === "execution_result")).toHaveLength(2);
   });
 
-  it("denied calls get no receipt; without a signing key no receipt is attached (backward compatible)", async () => {
-    const { call } = await setup();
-    expect((await call("delete_repo", {}))._meta).toBeUndefined();
+  it("a denied call gets a deny receipt linked to the real decision entry (all denial paths: deny-receipts.test.ts)", async () => {
+    const { call, entries, downstreamCalls } = await setup();
+    const args = { owner: "my-org", token: ARG_SECRET };
+    const receipt = receiptOf(await call("delete_repo", args));
+    const decision = (await entries()).find((e) => e.eventType === "decision");
+    expect(receipt).toMatchObject({ receiptVersion: "1.1", effect: "deny", policyRuleId: "deny-destructive", requestId: decision?.requestId, auditSeq: decision?.seq, auditEntryHash: decision?.entryHash });
+    expect(verifyActionReceipt(receipt, { publicKeyPem: keys.publicKeyPem, expectedArgs: args }).ok).toBe(true);
+    expect(JSON.stringify(receipt)).not.toContain(ARG_SECRET);
+    expect(downstreamCalls).toEqual([]);
+  });
+
+  it("without a signing key no receipt is attached (backward compatible)", async () => {
     const { call: unsignedCall } = await setup({ signed: false });
     const result = await unsignedCall("get_repo", { owner: "my-org" });
     expect(result.isError).not.toBe(true);

@@ -33,7 +33,7 @@ Then, with the gateway stopped and only the public key, it checks offline:
 - `gatezero verify-receipt` accepts the emergency-stop receipt, which shows `integrity: untrusted` and its source (`external-barcode`).
 - `gatezero verify-audit --require-signatures` accepts the audit log. Every decision, including both blocked moves, is an Ed25519-signed entry chained by SHA-256 to the one before it, so deleting or editing one is detectable.
 
-A blocked call never runs, so it has no `ActionReceipt`: receipts attest to actions that happened. The proof that a move was refused, and why, is its signed deny entry in the audit log.
+A blocked call returns a signed deny receipt (`ActionReceipt` 1.1, `effect: "deny"`), which states that the move was refused and never executed. It links to the signed deny entry in the audit log.
 
 ## Why this transfers to physical systems
 

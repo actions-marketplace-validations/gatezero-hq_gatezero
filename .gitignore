@@ -31,6 +31,9 @@ Thumbs.db
 # Local live-testing sandbox (keys, audit logs, workspace)
 sandbox/
 
+# Demo output (keys, logs, receipts)
+examples/*/demo-out/
+
 # Local audit evidence (may hold undisclosed vulnerability details)
 audit_output/
 

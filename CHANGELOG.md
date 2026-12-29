@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 (2026-12-30)
+
+### Added
+
+- MCP gateway (`run`, `serve`): with a signing key, a call refused before execution returns a signed deny receipt (ActionReceipt 1.1, `_meta.gatezero.receipt`) with `reasonCode` and, for rule denials, `policyRuleId`. The A2A gateway does not emit them yet.
+- `examples/resend-guardrail-demo`: blocks a destructive email/domain call and verifies its deny receipt offline.
+
+### Changed
+
+- Clients that treat the presence of a receipt as proof of execution must check `effect`: denied calls now carry one too.
+
 ## 0.3.6
 
 ### Fixed

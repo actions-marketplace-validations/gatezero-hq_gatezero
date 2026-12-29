@@ -26,9 +26,9 @@ An ActionReceipt is a compact, self-contained JSON object, signed with Ed25519, 
 
 ## 2. When receipts exist and how they travel
 
-- **Who gets one:** the gateways issue a receipt only for a call they actually **executed**, either `allow` by policy or `require_approval` granted by a human. Gateways without a signing key never issue them.
-- **Denied calls:** the format and the verifier support deny receipts (§4.3), and `issueActionReceipt` signs them, but the built-in MCP and A2A gateways do not emit them yet: a denied call returns no receipt and is recorded in the audit log only.
-- **Issuance can fail:** the call has already run and been audited, so the result is returned without a receipt and the failure is logged. **The absence of a receipt is not evidence of anything** (not of a denial, and not of a non-execution).
+- **Executed calls:** the gateways issue a receipt for every call they **executed**, either `allow` by policy or `require_approval` granted by a human. Gateways without a signing key never issue receipts.
+- **Denied calls:** the MCP gateway (`run`, `serve`) also issues a deny receipt (§4.3) for a call it refused before execution. Releases through 0.3.6 do not, and the A2A gateway does not yet: there, a denial is recorded in the audit log only.
+- **Issuance can fail:** the outcome has already been decided and audited, so the result (or the denial) is returned without a receipt and the failure is logged. **The absence of a receipt is not evidence of anything** (not of a denial, and not of a non-execution).
 - **MCP:** the receipt is the object at `result._meta.gatezero.receipt` of the `CallToolResult`. The gateway removes any `_meta.gatezero` that a downstream server tried to set, so only GateZero can place a receipt there.
 - **A2A:** the HTTP response header `X-GateZero-Receipt` carries `base64url(UTF-8(JSON text of the receipt))`, unpadded. The JSON text is not required to be canonical.
 - **Files:** a bare receipt, or a whole `CallToolResult` carrying one (see §10).
@@ -162,6 +162,22 @@ The receipt signature covers all three. It proves that the gateway cited *this* 
 
 A receipt with `effect: "deny"` states that the gateway **refused** the call, so nothing was executed. It uses the same canonicalization, domain, signature and verification steps as any other receipt. `argsHash` commits to the refused arguments, `auditSeq` / `auditEntryHash` link to the audit entry of the denial, and `delegation`, `integrity` and `taintSources` keep their meaning.
 
+The MCP gateway sets `reasonCode` on every deny receipt, and `policyRuleId` when a policy rule caused the denial. Verifiers MUST treat `reasonCode` as open text, because codes can be added:
+
+| `reasonCode` | Refused because |
+| --- | --- |
+| `POLICY_DENY` | a `deny` rule matched (`policyRuleId`) |
+| `TAINT_VIOLATION` | the matching rule (`policyRuleId`) needs a trusted session, and this one is tainted |
+| `DEFAULT_DENY` / `POLICY_ERROR` | no rule matched / the policy could not be evaluated |
+| `BUDGET_DENIED` | a spend limit, or a cost that could not be determined |
+| `DELEGATION_DENIED` | the delegation chain is missing, invalid, expired or does not cover the tool |
+| `APPROVAL_DENIED` / `APPROVAL_EXPIRED` / `APPROVAL_INVALID` | a human (or the kill-switch) rejected it / nobody approved in time / the approval could not be used |
+| `RATE_LIMIT_EXCEEDED` / `CIRCUIT_OPEN` / `KILL_SWITCH_ACTIVE` | the circuit breaker or kill-switch |
+| `TOOL_SCHEMA_DRIFT` / `TOOL_POISONING_DETECTED` / `TOOL_SCHEMA_UNVERIFIED` | the tool definition failed the integrity check |
+| `BROKER_*` | the credential broker refused or failed |
+
+A denial has **no** receipt if the audit log could not be written, if an internal gateway error occurred (the gateway then does not attest that nothing ran), or if the call cannot be represented in a receipt (e.g. an over-long tool name or a lone surrogate).
+
 **A valid receipt is therefore not proof of execution.** Consumers MUST check that `effect` is not `deny` before treating a receipt as evidence that a call ran.
 
 ## 5. Canonicalization (JCS)
@@ -227,7 +243,7 @@ The failure codes are exactly those that the reference `verifyActionReceipt` ret
 
 ## 10. Reference verification
 
-**CLI** (bare receipt, or a whole `CallToolResult`; with a whole result, `resultHash` is checked too):
+**CLI** (bare receipt, or a whole `CallToolResult`; with a whole result, `resultHash` is checked too). For a denied call, pass the bare receipt: a deny receipt commits to no result, so a whole result fails with `RESULT_MISMATCH`.
 
 ```bash
 npx gatezero-core@0.3.3 verify-receipt --file tool-result.json --public-key gatezero-signing.pub \

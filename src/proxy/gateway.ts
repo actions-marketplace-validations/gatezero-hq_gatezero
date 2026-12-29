@@ -36,6 +36,10 @@
  * (hash only) and the signed receipt. A plan whose mapped arguments would
  * carry redacted or credential data is withheld (never sealed).
  *
+ * Deny receipts: with a signing key, a call refused before execution returns
+ * a signed ActionReceipt 1.1 (effect "deny") linked to its audit entry.
+ * Internal errors get none, because the call may already have run.
+ *
  * Tool schema pinning (v0.2.1): with `schema_pinning` (or per-server
  * `schema_pins`) every downstream tool definition is hashed (canonical
  * SHA-256 of name, description, inputSchema) and inspected for hidden
@@ -77,7 +81,7 @@ import { issueActionReceipt, receiptHash, resultForReceipt, type ActionReceipt }
 import { verifyDelegationChain } from "../delegation/verifier.js";
 import { CircuitBreaker, type BreakerEvent } from "../limits/breaker.js";
 import { BudgetLedger, formatMinor, type MandateLimit } from "../budget/ledger.js";
-import { evaluatePolicy, type PolicyDecision } from "../policy/evaluator.js";
+import { evaluatePolicy, REASON_DEFAULT_DENY, TAINT_VIOLATION, type PolicyDecision } from "../policy/evaluator.js";
 import { SessionTaint } from "../ifc/session.js";
 import { accountabilityForRule, resolveCompensationPlan } from "../accountability/plan.js";
 import type { Accountability, CompensationPlan, Reversibility } from "../accountability/types.js";
@@ -133,6 +137,12 @@ interface ReceiptContext {
 
 /** Per-call state #enforce threads through to forwarding and receipts. */
 type CallState = Omit<ReceiptContext, "decision" | "approval" | "declassifiedBy">;
+
+/** What a deny receipt says about the refused call. */
+interface DeniedCall extends Pick<CallState, "requestId" | "delegation" | "session"> {
+  readonly tool: string;
+  readonly args: Record<string, unknown>;
+}
 
 export interface GatewayOptions {
   readonly loaded: LoadedPolicy;
@@ -445,6 +455,7 @@ export class Gateway {
       agentId: clip(ctx.agentId),
       userId: clip(ctx.userId),
     };
+    const call: DeniedCall = { tool, args, requestId, session };
     let redactedArgs: unknown = {};
 
     try {
@@ -459,7 +470,7 @@ export class Gateway {
       const gate = this.#breaker.check(tool);
       if (!gate.allowed) {
         const retry = gate.retryAfterSeconds !== undefined ? ` Retry after ${gate.retryAfterSeconds}s.` : "";
-        await this.#audit({
+        const link = await this.#audit({
           ...base,
           eventType: "circuit_breaker",
           policyHash: this.#o.loaded.policyHash,
@@ -469,7 +480,7 @@ export class Gateway {
           arguments: redactedArgs,
           ...ifcFields(session),
         });
-        return deniedResult(`GateZero denied this tool call (${gate.code}): ${gate.reason}.${retry} requestId: ${requestId}`);
+        return this.#denied(`GateZero denied this tool call (${gate.code}): ${gate.reason}.${retry} requestId: ${requestId}`, call, link, gate.code);
       }
 
       // NOTE: from check() to recordDecision() everything is synchronous, so
@@ -479,7 +490,7 @@ export class Gateway {
       if (integrity.blocked !== undefined && this.#pinning?.mode === "enforce") {
         const { code, reason } = integrity.blocked;
         this.#breaker.recordDecision("deny", tool);
-        await this.#audit({
+        const link = await this.#audit({
           ...base,
           eventType: "tool_integrity",
           policyHash: this.#o.loaded.policyHash,
@@ -490,14 +501,14 @@ export class Gateway {
           ...ifcFields(session),
         });
         // The agent gets no excerpt of the (possibly hostile) definition text; the details are in the audit log.
-        return deniedResult(`GateZero denied this tool call (${code}): ${integrityMessage(code, tool)}. requestId: ${requestId}`);
+        return this.#denied(`GateZero denied this tool call (${code}): ${integrityMessage(code, tool)}. requestId: ${requestId}`, call, link, code);
       }
 
       // Delegation: who is acting, and may they act on this tool at all?
       const delegation = this.#checkDelegation(tool, ctx.delegation);
       if (!delegation.ok) {
         this.#breaker.recordDecision("deny", tool);
-        await this.#audit({
+        const link = await this.#audit({
           ...base,
           eventType: "decision",
           policyHash: this.#o.loaded.policyHash,
@@ -507,7 +518,7 @@ export class Gateway {
           arguments: redactedArgs,
           ...ifcFields(session),
         });
-        return deniedResult(`GateZero denied this tool call: ${delegation.reason}. requestId: ${requestId}`);
+        return this.#denied(`GateZero denied this tool call: ${delegation.reason}. requestId: ${requestId}`, call, link, "DELEGATION_DENIED");
       }
       const summary = delegation.summary;
       const effectiveCtx: CallContext = summary !== undefined ? { ...ctx, userId: summary.rootPrincipal } : ctx;
@@ -553,7 +564,12 @@ export class Gateway {
 
       try {
         // Audit BEFORE acting. No audit, no action.
-        await audit("decision", decision.reason);
+        const link = await audit("decision", decision.reason);
+        if (decision.effect === "deny") {
+          const rule = decision.matchedRuleId ?? "default";
+          const { code, ruleId } = budgetGate.kind === "denied" ? { code: "BUDGET_DENIED", ruleId: undefined } : denyCause(decision);
+          return this.#denied(`GateZero denied this tool call (rule: ${rule}): ${decision.reason}. requestId: ${requestId}`, { ...call, delegation: summary }, link, code, ruleId);
+        }
         return await this.#enforce(decision, tool, args, redactedArgs, audit, effectiveCtx, { requestId, delegation: summary, spend, reservationId, session });
       } finally {
         // Denied, expired, cancelled or failed before execution: give the budget back.
@@ -584,7 +600,7 @@ export class Gateway {
   }
 
   async #enforce(
-    decision: PolicyDecision,
+    decision: ReceiptContext["decision"],
     tool: string,
     args: Record<string, unknown>,
     redactedArgs: unknown,
@@ -592,13 +608,9 @@ export class Gateway {
     ctx: CallContext,
     state: CallState,
   ): Promise<CallToolResult> {
-    const { requestId, spend, session } = state;
+    const { spend, session } = state;
+    const call: DeniedCall = { ...state, tool, args };
     switch (decision.effect) {
-      case "deny": {
-        const rule = decision.matchedRuleId ?? "default";
-        return deniedResult(`GateZero denied this tool call (rule: ${rule}): ${decision.reason}. requestId: ${requestId}`);
-      }
-
       case "allow":
         return this.#forward(tool, args, audit, ctx, { ...state, decision });
 
@@ -633,35 +645,39 @@ export class Gateway {
         switch (outcome) {
           case "denied": {
             const deniedBy = this.#o.approvals.get(approvalId)?.decision?.approverId ?? "unknown";
-            await audit("approval_denied", `Approval denied by ${deniedBy} (approvalId=${approvalId})`);
-            return deniedResult(
+            const link = await audit("approval_denied", `Approval denied by ${deniedBy} (approvalId=${approvalId})`);
+            return this.#denied(
               deniedBy.startsWith("system:")
                 ? `GateZero denied this tool call: ${deniedBy} (approvalId: ${approvalId}).`
                 : `GateZero: a human approver denied this tool call (approvalId: ${approvalId}).`,
+              call,
+              link,
+              "APPROVAL_DENIED",
             );
           }
-          case "expired":
-            await audit("approval_expired", `Approval expired or was cancelled (approvalId=${approvalId})`);
-            return deniedResult(`GateZero: approval was not granted in time (approvalId: ${approvalId}).`);
+          case "expired": {
+            const link = await audit("approval_expired", `Approval expired or was cancelled (approvalId=${approvalId})`);
+            return this.#denied(`GateZero: approval was not granted in time (approvalId: ${approvalId}).`, call, link, "APPROVAL_EXPIRED");
+          }
           case "approved": {
             const consumed = this.#o.approvals.consumeApproval(approvalId, { server: this.#o.serverId, tool, arguments: args });
             if (!consumed.ok) {
-              await audit("gateway_error", `Approval could not be used: ${consumed.code} (approvalId=${approvalId})`);
-              return deniedResult(`GateZero denied this tool call: approval invalid (${consumed.code}).`);
+              const link = await audit("gateway_error", `Approval could not be used: ${consumed.code} (approvalId=${approvalId})`);
+              return this.#denied(`GateZero denied this tool call: approval invalid (${consumed.code}).`, call, link, "APPROVAL_INVALID");
             }
             const approver = consumed.approval.decision?.approverId ?? "unknown";
             // The kill-switch may have been pulled while the human was deciding.
             const frozen = this.#breaker.checkFrozen();
             if (!frozen.allowed) {
-              await audit("circuit_breaker", `Approved by ${approver} (approvalId=${approvalId}), but ${frozen.code}: ${frozen.reason}`);
-              return deniedResult(`GateZero denied this tool call (${frozen.code}) after approval ${approvalId}: ${frozen.reason}.`);
+              const link = await audit("circuit_breaker", `Approved by ${approver} (approvalId=${approvalId}), but ${frozen.code}: ${frozen.reason}`);
+              return this.#denied(`GateZero denied this tool call (${frozen.code}) after approval ${approvalId}: ${frozen.reason}.`, call, link, frozen.code);
             }
             // The chain may have expired while the human was deciding.
             if (ctx.delegation !== undefined) {
               const recheck = this.#checkDelegation(tool, ctx.delegation);
               if (!recheck.ok) {
-                await audit("approval_expired", `Approved by ${approver} (approvalId=${approvalId}), but ${recheck.reason}`);
-                return deniedResult(`GateZero denied this tool call: ${recheck.reason} (after approval ${approvalId}).`);
+                const link = await audit("approval_expired", `Approved by ${approver} (approvalId=${approvalId}), but ${recheck.reason}`);
+                return this.#denied(`GateZero denied this tool call: ${recheck.reason} (after approval ${approvalId}).`, call, link, "DELEGATION_DENIED");
               }
             }
             const declassifiedBy = declassifying ? approver : undefined;
@@ -702,7 +718,7 @@ export class Gateway {
   /** Call downstream, scrub the outcome, audit it, attach a signed receipt (if configured), then return it. */
   async #forward(tool: string, args: Record<string, unknown>, audit: AuditFn, ctx: CallContext, receiptCtx: ReceiptContext): Promise<CallToolResult> {
     // Credential broker: obtain + inject the call's credential (or deny). `args` stays the agent's own.
-    const injection = await this.#brokerInjection(args, audit, ctx, receiptCtx);
+    const injection = await this.#brokerInjection(tool, args, audit, ctx, receiptCtx);
     if (!injection.ok) return injection.denied;
     let result: CallToolResult;
     let auditReason: string;
@@ -765,6 +781,7 @@ export class Gateway {
    * the dynamic scrubber by the broker before it is returned.
    */
   async #brokerInjection(
+    tool: string,
     args: Record<string, unknown>,
     audit: AuditFn,
     ctx: CallContext,
@@ -777,11 +794,11 @@ export class Gateway {
     const broker = this.#o.broker;
     const deny = async (code: string, reason: string): Promise<{ ok: false; denied: CallToolResult }> => {
       const eventType = code === "BROKER_TAINTED_SESSION" ? "broker_taint_revoked" : "broker_scope_denied";
-      await audit(eventType, `${code}: ${reason}`.slice(0, 2000), {
+      const link = await audit(eventType, `${code}: ${reason}`.slice(0, 2000), {
         effect: "deny",
         broker: { provider: binding.provider, kind: providerType, scopes: [...binding.scopes], injectAs: binding.inject_as, code },
       });
-      return { ok: false, denied: deniedResult(`GateZero denied this tool call (${code}): ${reason}. requestId: ${requestId}`) };
+      return { ok: false, denied: this.#denied(`GateZero denied this tool call (${code}): ${reason}. requestId: ${requestId}`, { ...receiptCtx, tool, args }, link, code) };
     };
     if (broker === undefined) return deny("BROKER_NOT_CONFIGURED", "this rule needs the credential broker, which is not configured (fail-closed)");
 
@@ -880,16 +897,7 @@ export class Gateway {
           matchedRuleId: ctx.decision.matchedRuleId,
           effect: ctx.decision.effect,
           ...(ctx.approval !== undefined ? { approval: ctx.approval } : {}),
-          ...(ctx.delegation !== undefined
-            ? {
-                delegation: {
-                  rootPrincipal: ctx.delegation.rootPrincipal,
-                  subject: ctx.delegation.chainPath[ctx.delegation.chainPath.length - 1] ?? ctx.delegation.rootPrincipal,
-                  depth: ctx.delegation.depth,
-                  chainPath: [...ctx.delegation.chainPath],
-                },
-              }
-            : {}),
+          ...delegationFields(ctx.delegation),
           ...(ctx.spend !== undefined ? { spend: { amountMinor: ctx.spend.amountMinor, currency: ctx.spend.currency } } : {}),
           // Integrity of the session as the agent holds this result (after this call's own output).
           ...ifcFields(ctx.session),
@@ -906,6 +914,44 @@ export class Gateway {
     } catch (err: unknown) {
       // The call already ran and is audited; return its result without a receipt rather than hiding it.
       this.#log(`could not issue an action receipt for request ${ctx.requestId}: ${this.#scrub.text(errorMessage(err)).slice(0, 300)}`);
+      return result;
+    }
+  }
+
+  /**
+   * Result of a refused, already audited call, with a signed deny receipt
+   * (ActionReceipt 1.1) under `_meta.gatezero.receipt` if a signer is
+   * configured. A deny receipt states that the call NEVER ran, so use this only
+   * before the downstream call. Receipt problems never change the denial.
+   */
+  #denied(message: string, call: DeniedCall, link: AuditLink | undefined, reasonCode: string, policyRuleId?: string): CallToolResult {
+    const result = deniedResult(message);
+    const signer = this.#receiptSigner;
+    if (signer === undefined) return result;
+    try {
+      if (link === undefined) throw new Error("audit sink did not return the entry's seq / entryHash");
+      const receipt = issueActionReceipt(
+        {
+          receiptId: randomUUID(),
+          requestId: call.requestId,
+          issuedAt: this.#now().toISOString(),
+          server: this.#o.serverId,
+          tool: call.tool,
+          argsHash: receiptHash(call.args),
+          policyHash: this.#o.loaded.policyHash,
+          effect: "deny",
+          reasonCode,
+          ...(policyRuleId !== undefined ? { policyRuleId } : {}),
+          ...delegationFields(call.delegation),
+          ...ifcFields(call.session),
+          auditSeq: link.seq,
+          auditEntryHash: link.entryHash,
+        },
+        signer,
+      );
+      return { ...result, _meta: { gatezero: { receipt } } };
+    } catch (err: unknown) {
+      this.#log(`could not issue a deny receipt for request ${call.requestId}: ${this.#scrub.text(errorMessage(err)).slice(0, 300)}`);
       return result;
     }
   }
@@ -1073,6 +1119,18 @@ function integrityMessage(code: ToolIntegrityCode, tool: string): string {
       return `tool integrity check failed (${String(unreachable)})`;
     }
   }
+}
+
+/** Receipt reasonCode of a policy denial, and the rule that caused it (if one did). */
+function denyCause(decision: Extract<PolicyDecision, { effect: "deny" }>): { readonly code: string; readonly ruleId?: string } {
+  if (decision.matchedRuleId === null) return { code: decision.reason === REASON_DEFAULT_DENY ? "DEFAULT_DENY" : "POLICY_ERROR" };
+  return { code: decision.flow?.taint === "violation" ? TAINT_VIOLATION : "POLICY_DENY", ruleId: decision.matchedRuleId };
+}
+
+/** Delegation member of a receipt. */
+function delegationFields(d: DelegationSummary | undefined): Pick<ActionReceipt, "delegation"> {
+  if (d === undefined) return {};
+  return { delegation: { rootPrincipal: d.rootPrincipal, subject: d.chainPath[d.chainPath.length - 1] ?? d.rootPrincipal, depth: d.depth, chainPath: [...d.chainPath] } };
 }
 
 /** IFC fields for an audit entry: the session's integrity, plus provenance once it is tainted. */

@@ -1,0 +1,48 @@
+# GateZero Core: fail-closed policy for an email / domain MCP server.
+#
+#   list_domains    allowed (read-only)
+#   delete_domain   denied  (destructive, irreversible)
+#   send_email      denied  (this agent may not send email)
+#   anything else   denied  (default deny)
+#
+# To let a person release individual emails, change deny-send-email to
+# `effect: require_approval`. An allow rule that only checks `to` is not
+# enough on a real server: also consider cc, bcc and multiple recipients.
+
+version: 1
+name: resend-guardrail
+description: Read-only access to an email platform; no deletions, no outbound email.
+
+default: deny
+
+servers:
+  resend:
+    command: node
+    # Relative to the gateway's working directory (run-demo.mjs starts it in
+    # this folder). Use an absolute path in production.
+    args: ["mock-resend-mcp.mjs", "demo-out/downstream-calls.log"]
+
+rules:
+  - id: allow-list-domains
+    effect: allow
+    server: resend
+    tools: [list_domains]
+    read_only: true
+    reason: Read-only domain listing
+
+  - id: deny-delete-domain
+    effect: deny
+    server: resend
+    tools: [delete_domain]
+    reason: Deleting a sending domain is destructive and irreversible
+
+  - id: deny-send-email
+    effect: deny
+    server: resend
+    tools: [send_email]
+    reason: This agent is not authorized to send email
+
+audit:
+  sink: file
+  path: ./demo-out/audit.jsonl
+  hash_chain: true
