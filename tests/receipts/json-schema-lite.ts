@@ -32,6 +32,7 @@ const ASSERTIONS = new Set([
   "minItems",
   "maxItems",
   "allOf",
+  "anyOf",
   "not",
   "if",
   "then",
@@ -67,13 +68,17 @@ export function assertSupportedKeywords(schema: unknown, path = "#"): void {
     if (ANNOTATIONS.has(k) || k === "const" || k === "enum" || k === "required" || k === "dependentRequired") continue;
     if (!ASSERTIONS.has(k)) throw new UnsupportedKeywordError(`${path}: unsupported keyword "${k}"`);
     if (k === "properties" || k === "$defs") for (const [name, sub] of Object.entries(v as object)) assertSupportedKeywords(sub, `${path}/${k}/${name}`);
-    else if (k === "allOf") (v as unknown[]).forEach((sub, i) => assertSupportedKeywords(sub, `${path}/allOf/${i}`));
+    else if (k === "allOf" || k === "anyOf") (v as unknown[]).forEach((sub, i) => assertSupportedKeywords(sub, `${path}/${k}/${i}`));
     else if (["items", "additionalProperties", "propertyNames", "not", "if", "then", "else"].includes(k)) assertSupportedKeywords(v, `${path}/${k}`);
   }
 }
 
+/** Schema objects already walked (the walk is per schema, not per validated value). */
+const checkedSchemas = new WeakSet<object>();
+
 export function validate(root: Schema, value: unknown): string[] {
-  assertSupportedKeywords(root);
+  if (typeof root === "boolean" || !checkedSchemas.has(root)) assertSupportedKeywords(root);
+  if (typeof root === "object") checkedSchemas.add(root);
   const errors: string[] = [];
 
   const resolve = (ref: string): Schema => {
@@ -129,6 +134,14 @@ export function validate(root: Schema, value: unknown): string[] {
       }
     }
     if (Array.isArray(s["allOf"])) for (const sub of s["allOf"] as Schema[]) check(sub, v, at, out);
+    if (Array.isArray(s["anyOf"])) {
+      const matches = (s["anyOf"] as Schema[]).some((sub) => {
+        const inner: string[] = [];
+        check(sub, v, at, inner);
+        return inner.length === 0;
+      });
+      if (!matches) out.push(`${at}: matches no "anyOf" branch`);
+    }
     if (s["not"] !== undefined) {
       const inner: string[] = [];
       check(s["not"] as Schema, v, at, inner);

@@ -627,6 +627,29 @@ describe("gatezero verify-receipt", () => {
       receiptPath: await write("receipt.json", JSON.stringify(receipt, null, 2)),
       resultPath: await write("result.json", JSON.stringify({ ...result, _meta: { gatezero: { receipt } } })),
       tamperedPath: await write("tampered.json", JSON.stringify({ ...receipt, approval: { ...receipt.approval, approverId: "mallory" } })),
+      denyPath: await write(
+        "deny.json",
+        JSON.stringify(
+          issueActionReceipt(
+            {
+              receiptId: receipt.receiptId,
+              requestId: receipt.requestId,
+              issuedAt: receipt.issuedAt,
+              server: "github",
+              tool: "delete_repo",
+              argsHash,
+              policyHash: receipt.policyHash,
+              effect: "deny",
+              reasonCode: "POLICY_DENY",
+              policyRuleId: "deny-destructive",
+              delegation: { rootPrincipal: "user:alice", subject: "coder", depth: 0, chainPath: ["user:alice", "coder"], proofRef: { format: "example-v1", digest: "d".repeat(64) } },
+              auditSeq: 9,
+              auditEntryHash: receipt.auditEntryHash,
+            },
+            signingKeyFromPem(keys.privateKeyPem),
+          ),
+        ),
+      ),
       pub: await write("pub.pem", keys.publicKeyPem),
       otherPub: await write("other.pem", other.publicKeyPem),
     };
@@ -645,6 +668,19 @@ describe("gatezero verify-receipt", () => {
     expect(out).toMatch(/audit link: seq 9, entryHash c{64}/);
     expect(out).toMatch(/arguments:\s+MATCH/);
     expect(out).toMatch(/signature:\s+verified \(Ed25519 key [0-9a-f]{16}\)/);
+  });
+
+  it("a deny receipt is reported as denied, never as allowed or executed", async () => {
+    const f = await fixture();
+    const io = captureIO();
+    expect(await main(["verify-receipt", "--file", f.denyPath, "--public-key", f.pub, "--args-json", JSON.stringify(f.args)], io)).toBe(0);
+    const out = io.out();
+    expect(out).toMatch(/call:.*\[DENIED: never executed\]/);
+    expect(out).toMatch(/rule deny-destructive, effect deny, reason POLICY_DENY\)/);
+    expect(out).toMatch(/approval:\s+none \(denied\)/);
+    expect(out).toMatch(/\[proof example-v1 sha256:d{64}; not checked\]/);
+    expect(out).toMatch(/result:\s+none \(never executed\)/);
+    expect(out).not.toMatch(/allowed by policy|undefined/);
   });
 
   it("accepts a whole tool result (receipt in _meta.gatezero) and checks the result too", async () => {

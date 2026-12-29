@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CanonicalizationError, MAX_CANONICAL_DEPTH, canonicalHash, canonicalJson, sha256Hex } from "../../src/utils/canonical.js";
+import { CanonicalizationError, MAX_CANONICAL_DEPTH, assertNoLoneSurrogates, canonicalHash, canonicalJson, escapeLoneSurrogates, sha256Hex } from "../../src/utils/canonical.js";
 
 function expectCanonError(value: unknown, code: CanonicalizationError["code"], path?: string): void {
   let caught: unknown;
@@ -35,8 +35,6 @@ describe("canonicalJson", () => {
     for (const v of ["", "quote\"\\n\t", "😀", " ", 0, -0, 1.5, 1e21, 1e-7, -42, true, false, null]) {
       expect(canonicalJson(v)).toBe(JSON.stringify(v));
     }
-    // Lone surrogates are escaped (well-formed JSON.stringify): `"\ud800"` as 8 ASCII chars.
-    expect(canonicalJson("\ud800")).toBe(String.raw`"\ud800"`);
   });
 
   it("has no insignificant whitespace", () => {
@@ -101,6 +99,46 @@ describe("canonicalJson", () => {
     let deep: unknown = 1;
     for (let i = 0; i < MAX_CANONICAL_DEPTH + 1; i++) deep = [deep];
     expectCanonError(deep, "MAX_DEPTH");
+  });
+});
+
+describe("lone surrogates (RFC 8785: must be an error)", () => {
+  it.each<[string, unknown, string]>([
+    ["lone high", "a\ud83d", "$"],
+    ["lone low", "\ude00a", "$"],
+    ["range edges", ["\ud7ff\ue000", "\udfff"], "$[1]"],
+    ["reversed pair (low + high)", { s: "\ude00\ud83d" }, "$.s"],
+    ["high + high + low", "\ud83d\ud83d\ude00", "$"],
+    ["after a valid pair", "\ud83d\ude00\ud83d", "$"],
+    ["object key", { a: { "k\ud800": 1 } }, "$.a.k\\ud800"],
+    ["nested in arrays and objects", { a: [1, [{ b: ["ok", "\udc00"] }]] }, "$.a[1][0].b[1]"],
+  ])("rejects: %s", (_label, value, path) => {
+    expectCanonError(value, "LONE_SURROGATE", path);
+    expect(() => canonicalHash(value)).toThrow(CanonicalizationError);
+    expect(() => assertNoLoneSurrogates(value)).toThrow(CanonicalizationError);
+  });
+
+  it("preserves valid pairs in values and keys", () => {
+    expect(canonicalJson("\ud83d\ude00")).toBe('"😀"');
+    expect(canonicalJson({ "😀": ["👩‍💻", "\u{10000}", "\u{10ffff}", "\ufffd"] })).toBe('{"😀":["👩‍💻","\u{10000}","\u{10ffff}","\ufffd"]}');
+    expect(() => assertNoLoneSurrogates({ "😀": "😀" })).not.toThrow();
+  });
+
+  it("the error is deterministic and itself well-formed", () => {
+    const messages = [1, 2].map(() => {
+      try {
+        return canonicalJson({ "x\ud800": 1 });
+      } catch (err: unknown) {
+        return (err as Error).message;
+      }
+    });
+    expect(messages[0]).toBe("Lone UTF-16 surrogate in object key at $.x\\ud800");
+    expect(messages[1]).toBe(messages[0]);
+  });
+
+  it("escapeLoneSurrogates makes them visible and leaves everything else alone", () => {
+    expect(escapeLoneSurrogates("a\ud83d😀\ude00")).toBe("a\\ud83d😀\\ude00");
+    expect(escapeLoneSurrogates("plain 😀")).toBe("plain 😀");
   });
 });
 

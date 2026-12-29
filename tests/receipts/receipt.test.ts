@@ -1,5 +1,6 @@
 import { randomUUID, sign } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createRemediationClaim, verifyAccountabilityChain } from "../../src/accountability/records.js";
 import { generateSigningKeyPair, signHash, signingKeyFromPem } from "../../src/audit/signing.js";
 import { DELEGATION_DOMAIN } from "../../src/delegation/token.js";
 import {
@@ -164,6 +165,145 @@ describe("issueActionReceipt / verifyActionReceipt", () => {
       expect(ok(verifyActionReceipt(r, { ...key, expectedResult: { ...withMeta, _meta: { ...withMeta._meta, gatezero: { receipt: r } } } }))).toBe(true);
       expect(code(verifyActionReceipt(r, { ...key, expectedResult: RESULT }))).toBe("RESULT_MISMATCH");
     });
+  });
+
+  describe('effect "deny"', () => {
+    const { resultHash: _r, isError: _e, matchedRuleId: _m, effect: _f, approval: _a, ...shared } = body();
+    const denyBody = (over: Partial<ActionReceiptBody> = {}): ActionReceiptBody => ({ ...shared, effect: "deny", reasonCode: "TAINT_VIOLATION", policyRuleId: "deny-writes", ...over });
+    const key = { publicKeyPem: pair.publicKeyPem };
+
+    it.each<[string, Partial<ActionReceiptBody>]>([
+      ["both", {}],
+      ["reasonCode only", { policyRuleId: undefined }],
+      ["policyRuleId only", { reasonCode: undefined }],
+    ])("signs and verifies on the same path: %s", (_label, over) => {
+      const receipt = issueActionReceipt(denyBody(over), signer);
+      expect(receipt).toMatchObject({ receiptVersion: "1.1", effect: "deny" });
+      const wire: unknown = JSON.parse(JSON.stringify(receipt));
+      expect(verifyActionReceipt(wire, { ...key, expectedArgs: ARGS })).toMatchObject({ ok: true, receipt: { effect: "deny" } });
+      expect(code(verifyActionReceipt(wire, { ...key, expectedArgs: {} }))).toBe("ARGS_MISMATCH");
+    });
+
+    it("needs a non-empty reasonCode or policyRuleId", () => {
+      expect(() => issueActionReceipt(denyBody({ reasonCode: undefined, policyRuleId: undefined }), signer)).toThrow(/reasonCode or policyRuleId/);
+      expect(() => issueActionReceipt(denyBody({ reasonCode: "" }), signer)).toThrow();
+      expect(() => issueActionReceipt(denyBody({ reasonCode: undefined, policyRuleId: "" }), signer)).toThrow();
+    });
+
+    it.each<[string, Partial<ActionReceiptBody>]>([
+      ["resultHash", { resultHash: "a".repeat(64) }],
+      ["isError", { isError: false }],
+      ["matchedRuleId", { matchedRuleId: "x" }],
+      ["approval", { approval: body().approval }],
+      ["spend", { spend: { amountMinor: 1, currency: "USD" } }],
+      ["reversibility", { reversibility: "reversible" }],
+      ["accountability", { accountability: { owner: "x" } }],
+    ])("refuses the execution-only field %s", (_label, over) => {
+      expect(() => issueActionReceipt(denyBody(over), signer)).toThrow(/execution fields/);
+    });
+
+    it("tampering with or stripping reasonCode / policyRuleId breaks the signature", () => {
+      const receipt = issueActionReceipt(denyBody(), signer);
+      const { reasonCode: _rc, ...noReason } = receipt;
+      const { policyRuleId: _pr, ...noRule } = receipt;
+      for (const bad of [{ ...receipt, reasonCode: "OTHER" }, { ...receipt, policyRuleId: "other" }, noReason, noRule]) expect(code(verifyActionReceipt(bad, key))).toBe("BAD_SIGNATURE");
+    });
+
+    it("commits to no result", () => {
+      expect(code(verifyActionReceipt(issueActionReceipt(denyBody(), signer), { ...key, expectedResult: RESULT }))).toBe("RESULT_MISMATCH");
+    });
+
+    it("executed receipts stay 1.0, still need their execution fields, and may not carry deny fields", () => {
+      expect(issueActionReceipt(body(), signer).receiptVersion).toBe("1.0");
+      for (const over of [{ resultHash: undefined }, { isError: undefined }, { matchedRuleId: undefined }, { reasonCode: "X" }, { policyRuleId: "x" }]) {
+        expect(() => issueActionReceipt(body(over), signer)).toThrow();
+      }
+    });
+
+    it("is not accepted as evidence of an executed action", () => {
+      const receipt = issueActionReceipt(denyBody(), signer);
+      expect(verifyAccountabilityChain({ receipt, ...key })).toMatchObject({ ok: false, stage: "receipt", code: "INVALID_RECEIPT" });
+      expect(createRemediationClaim({ receipt, receiptPublicKeyPem: pair.publicKeyPem, signer, claimant: "x", kind: "dispute", reason: "x" })).toMatchObject({ ok: false, code: "INVALID_RECEIPT" });
+    });
+  });
+
+  describe("proofRef on approval and delegation", () => {
+    const digest = sha256Hex("external proof");
+    const uri = "https://proofs.invalid/1";
+    const key = { publicKeyPem: pair.publicKeyPem };
+    type Proof = NonNullable<ActionReceipt["approval"]>["proofRef"];
+    const approvalOf = (proofRef: unknown) => ({ approval: { ...body().approval!, proofRef: proofRef as Proof } });
+    const delegationOf = (proofRef: unknown) => ({ delegation: { ...body().delegation!, proofRef: proofRef as Proof } });
+
+    describe.each([
+      ["approval", approvalOf],
+      ["delegation", delegationOf],
+    ] as const)("%s", (field, make) => {
+      it.each([
+        ["with uri", { format: "any-format/v9", digest, uri }],
+        ["without uri", { format: "any-format/v9", digest }],
+        ["format and uri at their caps", { format: "f".repeat(128), digest, uri: "u".repeat(2048) }],
+        ["uri at its cap in code points, not UTF-16 units", { format: "f", digest, uri: "\u{1F600}".repeat(2048) }],
+      ])("round-trips %s", (_label, proofRef) => {
+        const receipt = issueActionReceipt(body(make(proofRef)), signer);
+        expect(receipt.receiptVersion).toBe("1.1");
+        const wire = JSON.parse(JSON.stringify(receipt)) as ActionReceipt;
+        expect(canonicalJson(wire)).toBe(canonicalJson(receipt));
+        expect(wire[field]?.proofRef).toEqual(proofRef);
+        expect(ok(verifyActionReceipt(wire, key))).toBe(true);
+      });
+
+      it.each<[string, unknown]>([
+        ["uppercase digest", { format: "f", digest: digest.toUpperCase() }],
+        ["short digest", { format: "f", digest: digest.slice(1) }],
+        ["long digest", { format: "f", digest: `${digest}0` }],
+        ["non-hex digest", { format: "f", digest: `g${digest.slice(1)}` }],
+        ["prefixed digest", { format: "f", digest: `sha256:${digest}` }],
+        ["missing digest", { format: "f" }],
+        ["missing format", { digest }],
+        ["empty format", { format: "", digest }],
+        ["empty uri", { format: "f", digest, uri: "" }],
+        ["uri over 2048 code points", { format: "f", digest, uri: "u".repeat(2049) }],
+        ["non-BMP uri over 2048 code points", { format: "f", digest, uri: "\u{1F600}".repeat(2049) }],
+        ["format over 128 code points", { format: "f".repeat(129), digest }],
+        ["unknown member", { format: "f", digest, extra: 1 }],
+        ["null", null],
+      ])("rejects %s when signing and when verifying", (_label, proofRef) => {
+        expect(() => issueActionReceipt(body(make(proofRef)), signer)).toThrow();
+        const good = issueActionReceipt(body(make({ format: "f", digest })), signer);
+        expect(code(verifyActionReceipt({ ...good, [field]: { ...good[field], proofRef } }, key))).toBe("INVALID_RECEIPT");
+      });
+
+      it("tampering with digest, uri or format, or stripping any of it, fails the signature", () => {
+        const good = issueActionReceipt(body(make({ format: "f", digest, uri })), signer);
+        for (const proofRef of [{ format: "f", digest: sha256Hex("x"), uri }, { format: "f", digest, uri: `${uri}2` }, { format: "g", digest, uri }, { format: "f", digest }]) {
+          expect(code(verifyActionReceipt({ ...good, [field]: { ...good[field], proofRef } }, key))).toBe("BAD_SIGNATURE");
+        }
+        const { proofRef: _p, ...bare } = good[field]!;
+        expect(code(verifyActionReceipt({ ...good, [field]: bare }, key))).toBe("BAD_SIGNATURE");
+      });
+    });
+
+    it("verification never fetches the uri", () => {
+      const receipt = issueActionReceipt(body(approvalOf({ format: "f", digest, uri })), signer);
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+      try {
+        expect(ok(verifyActionReceipt(receipt, key))).toBe(true);
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+  });
+
+  it("lone surrogates: never signed, and INVALID_RECEIPT on verification whatever the key", () => {
+    for (const tool of ["\ud83d", "\ude00", "\ude00\ud83d"]) {
+      expect(() => issueActionReceipt(body({ tool }), signer)).toThrow(/surrogate/);
+      const receipt = issueActionReceipt(body(), signer);
+      for (const pem of [pair.publicKeyPem, other.publicKeyPem]) expect(code(verifyActionReceipt({ ...receipt, tool }, { publicKeyPem: pem }))).toBe("INVALID_RECEIPT");
+    }
+    expect(() => receiptHash({ a: ["\ud800"] })).toThrow(/surrogate/);
+    expect(ok(verifyActionReceipt(issueActionReceipt(body({ tool: "create_😀" }), signer), { publicKeyPem: pair.publicKeyPem }))).toBe(true);
   });
 
   it("never throws, whatever it is given", () => {

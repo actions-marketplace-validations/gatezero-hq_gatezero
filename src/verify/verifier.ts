@@ -286,6 +286,8 @@ function checkContext(receipt: ActionReceipt | undefined, input: ContextCheckInp
   if (key === undefined) return refuse(401, "INVALID_CONTEXT_RECEIPT", `context receipt key ${receipt.keyId} is not an active key of the issuer`);
   const verified = verifyActionReceipt(receipt, { publicKeyPem: key });
   if (!verified.ok) return refuse(401, "INVALID_CONTEXT_RECEIPT", `context receipt: ${verified.reason}`);
+  // A context receipt attests the session at its latest AUTHORIZED call.
+  if (receipt.effect === "deny") return refuse(401, "INVALID_CONTEXT_RECEIPT", "context receipt records a denied call, not an authorized one");
   const issuedMs = Date.parse(receipt.issuedAt);
   if (!Number.isFinite(issuedMs) || input.nowMs - issuedMs > input.maxAgeMs || issuedMs - input.nowMs > 60_000) {
     return refuse(401, "CONTEXT_RECEIPT_STALE", `context receipt was issued at ${receipt.issuedAt}, outside the ${input.maxAgeMs / 1000}s window`);

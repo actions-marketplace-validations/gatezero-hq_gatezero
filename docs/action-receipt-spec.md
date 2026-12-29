@@ -2,8 +2,8 @@
 
 | | |
 | --- | --- |
-| **Status** | Draft for external review (MCP Security IG, OWASP). Describes the format `gatezero-core@0.3.3` emits. |
-| **Format version** | `receiptVersion: "1.0"` |
+| **Status** | Draft for external review (MCP Security IG, OWASP). Describes the format `gatezero-core` emits. |
+| **Format version** | `receiptVersion: "1.0"`, and `"1.1"` for receipts that use a 1.1 member (§12) |
 | **Signature domain** | `gatezero-receipt-v1\n` |
 | **JSON Schema** | [`schemas/action-receipt-v1.schema.json`](../schemas/action-receipt-v1.schema.json) (draft 2020-12) |
 | **Reference implementation** | [`src/receipts/receipt.ts`](../src/receipts/receipt.ts), [`src/utils/canonical.ts`](../src/utils/canonical.ts), exported as `gatezero-core/verify` |
@@ -13,7 +13,7 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
 ## 1. What a receipt proves
 
-An ActionReceipt is a compact, self-contained JSON object, signed with Ed25519, stating that **one GateZero gateway authorized and executed one tool call**:
+An ActionReceipt is a compact, self-contained JSON object, signed with Ed25519, stating that **one GateZero gateway authorized and executed one tool call**, or (`effect: "deny"`, §4.3) that it **refused** one. For an executed call:
 
 - **What ran:** `server`, `tool`, a SHA-256 commitment to the exact arguments (`argsHash`) and to the result as delivered (`resultHash`).
 - **Why it was allowed:** the hash of the exact policy file (`policyHash`), the rule that matched (`matchedRuleId`) and its `effect`. For a human approval, the approver and the argument hash that approval was bound to.
@@ -26,7 +26,8 @@ An ActionReceipt is a compact, self-contained JSON object, signed with Ed25519, 
 
 ## 2. When receipts exist and how they travel
 
-- **Who gets one:** a receipt is issued only for a call GateZero actually **executed**, either `allow` by policy or `require_approval` granted by a human. Denied calls get no receipt, and gateways without a signing key never issue them.
+- **Who gets one:** the gateways issue a receipt only for a call they actually **executed**, either `allow` by policy or `require_approval` granted by a human. Gateways without a signing key never issue them.
+- **Denied calls:** the format and the verifier support deny receipts (§4.3), and `issueActionReceipt` signs them, but the built-in MCP and A2A gateways do not emit them yet: a denied call returns no receipt and is recorded in the audit log only.
 - **Issuance can fail:** the call has already run and been audited, so the result is returned without a receipt and the failure is logged. **The absence of a receipt is not evidence of anything** (not of a denial, and not of a non-execution).
 - **MCP:** the receipt is the object at `result._meta.gatezero.receipt` of the `CallToolResult`. The gateway removes any `_meta.gatezero` that a downstream server tried to set, so only GateZero can place a receipt there.
 - **A2A:** the HTTP response header `X-GateZero-Receipt` carries `base64url(UTF-8(JSON text of the receipt))`, unpadded. The JSON text is not required to be canonical.
@@ -49,18 +50,20 @@ Lexical rules used below:
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `receiptVersion` | `"1.0"` | yes | Format version. Any other value MUST be rejected. |
+| `receiptVersion` | `"1.0"` \| `"1.1"` | yes | Format version. Any other value MUST be rejected. |
 | `receiptId` | uuid | yes | Unique id of this receipt. |
 | `requestId` | uuid | yes | Gateway request id. Equals the `requestId` of the linked audit entry. |
 | `issuedAt` | isoUtc | yes | When the gateway signed the receipt (gateway clock). |
 | `server` | text(64) | yes | Downstream server id. For A2A, the peer id. |
 | `tool` | text(256) | yes | Tool name. For A2A, `a2a/<method>[/<skill>]`. |
 | `argsHash` | hex64 | yes | `SHA-256(JCS(arguments))`, see §6. |
-| `resultHash` | hex64 | yes | `SHA-256(JCS(result))`, see §6. |
-| `isError` | boolean | yes | The downstream call returned an error result. |
-| `policyHash` | hex64 | yes | SHA-256 of the exact bytes of the policy file that authorized the call. |
-| `matchedRuleId` | text(128) | yes | Id of the authorizing policy rule. |
-| `effect` | `"allow"` \| `"require_approval"` | yes | `allow`: authorized by policy alone. `require_approval`: authorized by a human. |
+| `resultHash` | hex64 | conditional | `SHA-256(JCS(result))`, see §6. Executed calls only. |
+| `isError` | boolean | conditional | The downstream call returned an error result. Executed calls only. |
+| `policyHash` | hex64 | yes | SHA-256 of the exact bytes of the policy file that authorized (or refused) the call. |
+| `matchedRuleId` | text(128) | conditional | Id of the authorizing policy rule. Executed calls only. |
+| `effect` | `"allow"` \| `"require_approval"` \| `"deny"` | yes | `allow`: authorized by policy alone. `require_approval`: authorized by a human. `deny` (1.1): refused, never executed. |
+| `reasonCode` | text(128) | conditional | 1.1, deny receipts only: machine-readable reason, e.g. `TAINT_VIOLATION`. |
+| `policyRuleId` | text(128) | conditional | 1.1, deny receipts only: id of the rule that denied the call. |
 | `approval` | object (§3.2) | conditional | Present if and only if `effect` is `require_approval`. |
 | `delegation` | object (§3.3) | no | Verified delegation chain that initiated the call. |
 | `spend` | object (§3.4) | no | Amount committed against the budget for this call. |
@@ -70,7 +73,7 @@ Lexical rules used below:
 | `reversibility` | `"reversible"` \| `"compensable"` \| `"irreversible"` | no | How the action can be undone. |
 | `accountability` | object (§3.6) | no | Who answers for the call, and up to what amount. |
 | `compensationPlan` | object (§3.7) | no | Sealed compensating action (successful compensable calls only). |
-| `auditSeq` | integer ≥ 1 | yes | `seq` of the linked audit entry (the one recording the execution result). |
+| `auditSeq` | integer ≥ 1 | yes | `seq` of the linked audit entry (the one recording the execution result, or the denial). |
 | `auditEntryHash` | hex64 | yes | `entryHash` of that audit entry. |
 | `keyId` | `^[0-9a-f]{16}$` | yes | Signing-key fingerprint, see §7. |
 | `signature` | `^[A-Za-z0-9_-]{86}$` | yes | Ed25519 signature, unpadded base64url, see §7. |
@@ -87,8 +90,9 @@ Receipts that current gateways emit always include `integrity` and `reversibilit
 | `approverId` | text(128) | Who approved. |
 | `approvedAt` | isoUtc | When (approval-store clock; no ordering relative to `issuedAt` is guaranteed). |
 | `argsHash` | hex64 | The argument hash the approval was bound to. MUST equal the receipt's `argsHash`. |
+| `proofRef` | object (§3.8) | Optional (1.1). External evidence for the approval. |
 
-All four are required.
+All except `proofRef` are required.
 
 ### 3.3 `delegation`
 
@@ -98,8 +102,9 @@ All four are required.
 | `subject` | text(256) | The agent that made the call (the last link). |
 | `depth` | integer 0–16 | Number of re-delegations below the root grant. |
 | `chainPath` | array of text(256), 1–17 items | Principals from root to subject. |
+| `proofRef` | object (§3.8) | Optional (1.1). External evidence for the delegation. |
 
-All four are required. The chain itself is verified by the gateway before the call. The receipt records its outcome; it does not include the delegation tokens.
+All except `proofRef` are required. The chain itself is verified by the gateway before the call. The receipt records its outcome; it does not include the delegation tokens.
 
 ### 3.4 `spend`
 
@@ -117,6 +122,18 @@ All required: `tool` (text(256)), `server` (text(256)), `requestId` (text(256)),
 
 All required: `server` (text(64)), `tool` (text(256)), `arguments` (a JSON object whose member names are 1–64 code points; values are arbitrary JSON), `argumentsHash` (hex64 = `SHA-256(JCS(arguments))`) and `expiresAt` (isoUtc). The gateway caps `arguments` at 8 KiB of canonical JSON.
 
+### 3.8 `proofRef` (1.1)
+
+An optional, **format-agnostic** pointer from `approval` or `delegation` to evidence held elsewhere.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `format` | text(128) | Name of the proof format. Opaque: a receipt verifier MUST NOT interpret it. |
+| `digest` | hex64 | SHA-256 of the external proof, as defined by that format. Uppercase hex is invalid. |
+| `uri` | text(2048) | Optional lookup or archive pointer. A receipt verifier MUST NOT fetch it. |
+
+The receipt signature covers all three. It proves that the gateway cited *this* digest, not that the external proof exists or is valid. Obtaining the proof, hashing it and checking it by its own rules is up to the reader, after receipt verification.
+
 ## 4. Consistency rules
 
 ### 4.1 Structural (also expressed in the JSON Schema)
@@ -126,6 +143,10 @@ All required: `server` (text(64)), `tool` (text(256)), `arguments` (a JSON objec
 - **C3:** `integrity = "untrusted"` ⇒ `taintSources` is present and non-empty. Otherwise `taintSources` is absent or empty.
 - **C4:** `declassifiedBy` present ⇒ `integrity = "untrusted"` and `approval` is present.
 - **C5:** `compensationPlan` present ⇒ `reversibility = "compensable"` and `isError = false`.
+- **C6:** `receiptVersion = "1.0"` ⇒ `effect` is not `deny` and no `proofRef` is present.
+- **C7:** `effect` is not `deny` ⇒ `resultHash`, `isError` and `matchedRuleId` are present; `reasonCode` and `policyRuleId` are absent.
+- **C8:** `effect = "deny"` ⇒ the execution-only members `resultHash`, `isError`, `matchedRuleId`, `approval`, `spend`, `declassifiedBy`, `reversibility`, `accountability` and `compensationPlan` are all absent (not `null`).
+- **C9:** `effect = "deny"` ⇒ at least one of `reasonCode` and `policyRuleId` is present.
 
 ### 4.2 Semantic (not expressible in JSON Schema: verifiers MUST check these in code)
 
@@ -137,6 +158,12 @@ All required: `server` (text(64)), `tool` (text(256)), `arguments` (a JSON objec
 
 **A receipt that passes the JSON Schema but fails S1–S5 is invalid.** The contract test proves that "JSON Schema + S1–S5" accepts exactly what the reference verifier accepts.
 
+### 4.3 Deny receipts (1.1)
+
+A receipt with `effect: "deny"` states that the gateway **refused** the call, so nothing was executed. It uses the same canonicalization, domain, signature and verification steps as any other receipt. `argsHash` commits to the refused arguments, `auditSeq` / `auditEntryHash` link to the audit entry of the denial, and `delegation`, `integrity` and `taintSources` keep their meaning.
+
+**A valid receipt is therefore not proof of execution.** Consumers MUST check that `effect` is not `deny` before treating a receipt as evidence that a call ran.
+
 ## 5. Canonicalization (JCS)
 
 `JCS(v)` is the canonical JSON form from [`src/utils/canonical.ts`](../src/utils/canonical.ts). For JSON data it produces the same bytes as **RFC 8785 (JSON Canonicalization Scheme)**:
@@ -146,6 +173,7 @@ All required: `server` (text(64)), `tool` (text(256)), `arguments` (a JSON objec
 - **Strings and numbers:** serialized as ECMAScript `JSON.stringify` does. Strings are minimally escaped (`\"`, `\\`, `\b \f \n \r \t`, other control characters as `\u00xx` in lowercase hex); everything else is literal UTF-8. Numbers use the ECMAScript shortest round-trip form; `-0` becomes `0`.
 - **Encoding:** the output is encoded as UTF-8 before hashing or signing.
 - **Rejected inputs (fail closed):** `NaN`, `±Infinity`, non-plain objects, cycles and nesting deeper than 256 levels. The producer never signs such a value.
+- **Lone surrogates are rejected:** a string or member name, at any depth, containing a UTF-16 surrogate (`0xD800`–`0xDFFF`) that is not part of a high + low pair MUST cause an error before any hashing, signing or UTF-8 encoding. Implementations MUST NOT replace it with U+FFFD or emit it as a `\ud800` escape. Valid pairs such as `😀` are preserved. (Releases through 0.3.4 emitted the escape; see §11.3 for vectors.)
 
 In a receipt, every number except those inside `compensationPlan.arguments` is an integer, and every member name is ASCII. **Any JSON library that sorts keys and emits compact output therefore reproduces JCS for the receipt body**, as long as non-ASCII strings are written as literal UTF-8 rather than `\u` escapes (Python's `ensure_ascii=False`).
 
@@ -176,16 +204,16 @@ All hashes are lowercase hex SHA-256. Compare hashes in **constant time**.
 Input: the receipt as **JSON text**, and the gateway's public key, which you obtained out of band. Optionally also the arguments you believe were executed, and the result you received. Perform the steps in order and stop at the first failure. **Every failure rejects the receipt** (there are no warnings and no partial acceptance), and a verifier MUST NOT throw past its caller or "repair" a receipt (re-sort, drop unknown members, trim) before checking it.
 
 1. **Parse.** Parse the JSON text strictly. The value MUST be an object. Verifiers SHOULD reject duplicate member names. (The reference verifier works on already-parsed values, where the last duplicate wins, so it cannot detect them; producers never emit duplicates.) → `INVALID_RECEIPT`
-2. **Version.** `receiptVersion` MUST be exactly the string `"1.0"`. → `INVALID_RECEIPT`
-3. **Structure.** Validate against `schemas/action-receipt-v1.schema.json`. This covers all of §3 and C1–C5, and rejects unknown members. → `INVALID_RECEIPT`
+2. **Version.** `receiptVersion` MUST be exactly the string `"1.0"` or `"1.1"`. → `INVALID_RECEIPT`
+3. **Structure.** Validate against `schemas/action-receipt-v1.schema.json`. This covers all of §3 and C1–C9, and rejects unknown members. A lone surrogate anywhere in the receipt (§5) also fails here. → `INVALID_RECEIPT`
 4. **Semantics.** Check S1–S5. → `INVALID_RECEIPT`
 5. **Key.** Load the public key. It MUST be Ed25519 SPKI. A private key MUST be refused. → `INVALID_KEY`
 6. **Key id.** Compute `keyId` as in §7 and compare it to the receipt's `keyId`. → `KEY_MISMATCH`
 7. **Signature.** Decode the signature as in §7, build the message as in §7, and run Ed25519 verification. → `BAD_SIGNATURE`
 8. **Arguments (optional).** If you have the arguments, `SHA-256(JCS(arguments))` MUST equal `argsHash`. → `ARGS_MISMATCH`
-9. **Result (optional).** If you have the result, apply the `resultHash` rule from §6; the hash MUST equal `resultHash`. → `RESULT_MISMATCH`
+9. **Result (optional).** If you have the result, apply the `resultHash` rule from §6; the hash MUST equal `resultHash`. A deny receipt commits to no result, so any supplied result fails. → `RESULT_MISMATCH`
 
-Only after all applicable steps pass is the receipt valid. After that, apply your own policy, which is out of scope here: is this `policyHash` one you accept, is `issuedAt` recent enough for you, have you already seen this `receiptId`?
+No step uses the network; in particular, `proofRef.uri` is never fetched. Only after all applicable steps pass is the receipt valid. After that, check `effect` (§4.3) and apply your own policy, which is out of scope here: is this `policyHash` one you accept, is `issuedAt` recent enough for you, have you already seen this `receiptId`?
 
 The failure codes are exactly those that the reference `verifyActionReceipt` returns: `INVALID_RECEIPT`, `INVALID_KEY`, `KEY_MISMATCH`, `BAD_SIGNATURE`, `ARGS_MISMATCH`, `RESULT_MISMATCH`.
 
@@ -244,12 +272,16 @@ def reject(code: str, why: str):
 
 def verify_receipt(receipt_json: str, public_key_pem: bytes, schema: dict, expected_args=None) -> dict:
     r = json.loads(receipt_json, object_pairs_hook=lambda pairs: dict(pairs) if len({k for k, _ in pairs}) == len(pairs) else reject("INVALID_RECEIPT", "duplicate member"))
-    if not isinstance(r, dict) or r.get("receiptVersion") != "1.0":                               # steps 1-2
+    if not isinstance(r, dict) or r.get("receiptVersion") not in ("1.0", "1.1"):                    # steps 1-2
         reject("INVALID_RECEIPT", "not a v1 receipt")
     try:
         jsonschema.Draft202012Validator(schema).validate(r)                                         # step 3
     except jsonschema.ValidationError as e:
         reject("INVALID_RECEIPT", e.message)
+    try:
+        jcs(r)                                                                                      # lone surrogates have no UTF-8 form
+    except UnicodeEncodeError:
+        reject("INVALID_RECEIPT", "lone surrogate")
     a, p, d = r.get("approval"), r.get("compensationPlan"), r.get("delegation")                     # step 4
     if a is not None and a["argsHash"] != r["argsHash"]: reject("INVALID_RECEIPT", "S1")
     if "declassifiedBy" in r and a["approverId"] != r["declassifiedBy"]: reject("INVALID_RECEIPT", "S2")
@@ -323,10 +355,67 @@ The following is a real receipt, emitted by the production gateway pipeline for 
 
 Changing any single character of the receipt (other than insignificant whitespace) MUST make verification fail.
 
+### 11.2 Version 1.1 vectors (deny receipts, `proofRef`)
+
+Signed with one key generated for these vectors and then discarded. Every `valid` receipt verifies. Each `invalid` case takes the named valid receipt, applies `set` (dotted path → value) and `remove`, and MUST fail with `code`.
+
+```json
+{
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEABRrih3MQmuIdqetWId5cXLAJaeNUFVAfqrnN1E0BZes=\n-----END PUBLIC KEY-----\n",
+  "arguments": {"title":"Rotate keys 😀"},
+  "valid": [
+    {"name":"deny","receipt":{"receiptVersion":"1.1","receiptId":"00000000-0000-4000-8000-000000000001","requestId":"00000000-0000-4000-9000-000000000001","issuedAt":"2026-12-28T12:00:00.000Z","server":"github","tool":"delete_repo","argsHash":"24e9e67e235adfcb366e8d4a86477113e38906d12dee8d82725f0596dd67e05a","policyHash":"823412d1eacb67956220e532959f0104603057c88704863ca38e7cd188fda812","effect":"deny","reasonCode":"POLICY_DENY","policyRuleId":"deny-destructive","delegation":{"rootPrincipal":"user:alice","subject":"coder","depth":0,"chainPath":["user:alice","coder"]},"integrity":"trusted","auditSeq":1,"auditEntryHash":"a8e1776584a85cc42b07c3852ba3991dcc68651c69ee859907e12ffe5bf0467a","keyId":"f434f2a44318c3e0","signature":"AKvnAqgeCqg1trhazB40xzSRzHkHIk5zs5k9rOMzbozrcDayX8g_TiMY9zGizYXDytnNUslmOm2o2fF3OAn6BA"},"signingInputSha256":"d02a54a0fd646f5cc4924189cc615e6dffe3caa871119a0808404115cd5630ac"},
+    {"name":"deny-default","receipt":{"receiptVersion":"1.1","receiptId":"00000000-0000-4000-8000-000000000002","requestId":"00000000-0000-4000-9000-000000000002","issuedAt":"2026-12-28T12:00:00.000Z","server":"github","tool":"unknown_tool","argsHash":"24e9e67e235adfcb366e8d4a86477113e38906d12dee8d82725f0596dd67e05a","policyHash":"823412d1eacb67956220e532959f0104603057c88704863ca38e7cd188fda812","effect":"deny","reasonCode":"DEFAULT_DENY","auditSeq":2,"auditEntryHash":"690396b0e760bb1a655c81fe146dd04fdd7ed9686a1916cf90e4c223914ae917","keyId":"f434f2a44318c3e0","signature":"I7u_FnMSxSt-v2LgP3Oaaf9V_opJJIBpZbjFok0Fq2YzxuWCil9DQkmQu-vcXCoRPGyQbORZg33dtZANnGBlBw"},"signingInputSha256":"7d26b67b1b41981e6c4d802f3b156d93aa749c42c0aa447df414abe7d9b55805"},
+    {"name":"proof-with-uri","receipt":{"receiptVersion":"1.1","receiptId":"00000000-0000-4000-8000-000000000003","requestId":"00000000-0000-4000-9000-000000000003","issuedAt":"2026-12-28T12:00:00.000Z","server":"github","tool":"create_issue","argsHash":"24e9e67e235adfcb366e8d4a86477113e38906d12dee8d82725f0596dd67e05a","resultHash":"5da2660633eed145df0a358b71a57d423757b827763db7172ca41dcbbcb8a2b2","isError":false,"policyHash":"823412d1eacb67956220e532959f0104603057c88704863ca38e7cd188fda812","matchedRuleId":"file-issue","effect":"require_approval","approval":{"approvalId":"abababababababababababababababab","approverId":"bob","approvedAt":"2026-12-28T11:59:50.000Z","argsHash":"24e9e67e235adfcb366e8d4a86477113e38906d12dee8d82725f0596dd67e05a","proofRef":{"format":"example-approval-v1","digest":"ee3ac6287bb6b97ea57213fb46b537dfd11ed8c69318cc5ed50ac9986ef77ef4","uri":"https://proofs.example/approvals/1"}},"integrity":"trusted","reversibility":"irreversible","auditSeq":3,"auditEntryHash":"40093ead2c5f20a05dfd08796e7f24d7b8ccf0b2345f71d0fdb80c493e331a07","keyId":"f434f2a44318c3e0","signature":"WvIPTJK-CNfFl3FLDWQV8-luolt7J-oTsfuONnZCOwHEWmLbnazn4FBRq3VOcSuEH0WGKu7xJWzQOQKaJBhWBA"},"signingInputSha256":"91335474e971991070da520cd44c6e0bacd8ba66ee3f71c1b7be2308f8026ca9"},
+    {"name":"proof-without-uri","receipt":{"receiptVersion":"1.1","receiptId":"00000000-0000-4000-8000-000000000004","requestId":"00000000-0000-4000-9000-000000000004","issuedAt":"2026-12-28T12:00:00.000Z","server":"github","tool":"create_issue","argsHash":"24e9e67e235adfcb366e8d4a86477113e38906d12dee8d82725f0596dd67e05a","resultHash":"5da2660633eed145df0a358b71a57d423757b827763db7172ca41dcbbcb8a2b2","isError":false,"policyHash":"823412d1eacb67956220e532959f0104603057c88704863ca38e7cd188fda812","matchedRuleId":"file-issue","effect":"allow","delegation":{"rootPrincipal":"user:alice","subject":"coder","depth":0,"chainPath":["user:alice","coder"],"proofRef":{"format":"example-mandate-v1","digest":"9603e696575c00fdc7244e279ed8023208ccc1e59834d7b7c7cbed0174bc24ee"}},"integrity":"trusted","reversibility":"irreversible","auditSeq":4,"auditEntryHash":"2351aa422d6bdddf2c439428b9bdf8de2543b126eea823ed49c4fa4cdc9f0305","keyId":"f434f2a44318c3e0","signature":"zx2Fm2LeoJS5grBQuaCfS5wy16s-SpP4pveS9sKzeOegta1RcthWrRgnRanJyFfjMsRsLsrVSDY3ROGY0cgSDQ"},"signingInputSha256":"10db0636261214b4730719d5388eebb8042ca042fe687901288f8b0a01f6df1f"}
+  ],
+  "invalid": [
+    {"name":"deny without reasonCode and policyRuleId","base":"deny","remove":["reasonCode","policyRuleId"],"code":"INVALID_RECEIPT"},
+    {"name":"deny with empty reasonCode","base":"deny","set":{"reasonCode":""},"code":"INVALID_RECEIPT"},
+    {"name":"deny with a resultHash","base":"deny","set":{"resultHash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"},"code":"INVALID_RECEIPT"},
+    {"name":"deny with a null resultHash","base":"deny","set":{"resultHash":null},"code":"INVALID_RECEIPT"},
+    {"name":"deny relabelled 1.0","base":"deny","set":{"receiptVersion":"1.0"},"code":"INVALID_RECEIPT"},
+    {"name":"deny relabelled allow","base":"deny","set":{"effect":"allow"},"code":"INVALID_RECEIPT"},
+    {"name":"tampered reasonCode","base":"deny","set":{"reasonCode":"OTHER"},"code":"BAD_SIGNATURE"},
+    {"name":"tampered policyRuleId","base":"deny","set":{"policyRuleId":"other-rule"},"code":"BAD_SIGNATURE"},
+    {"name":"stripped policyRuleId","base":"deny","remove":["policyRuleId"],"code":"BAD_SIGNATURE"},
+    {"name":"lone surrogate in reasonCode","base":"deny","set":{"reasonCode":"\ud800"},"code":"INVALID_RECEIPT"},
+    {"name":"uppercase digest","base":"proof-with-uri","set":{"approval.proofRef.digest":"EE3AC6287BB6B97EA57213FB46B537DFD11ED8C69318CC5ED50AC9986EF77EF4"},"code":"INVALID_RECEIPT"},
+    {"name":"short digest","base":"proof-with-uri","set":{"approval.proofRef.digest":"ee3ac6287bb6b97ea57213fb46b537dfd11ed8c69318cc5ed50ac9986ef77ef"},"code":"INVALID_RECEIPT"},
+    {"name":"non-hex digest","base":"proof-with-uri","set":{"approval.proofRef.digest":"ge3ac6287bb6b97ea57213fb46b537dfd11ed8c69318cc5ed50ac9986ef77ef4"},"code":"INVALID_RECEIPT"},
+    {"name":"missing format","base":"proof-with-uri","remove":["approval.proofRef.format"],"code":"INVALID_RECEIPT"},
+    {"name":"empty uri","base":"proof-with-uri","set":{"approval.proofRef.uri":""},"code":"INVALID_RECEIPT"},
+    {"name":"proofRef in a 1.0 receipt","base":"proof-with-uri","set":{"receiptVersion":"1.0"},"code":"INVALID_RECEIPT"},
+    {"name":"tampered digest","base":"proof-with-uri","set":{"approval.proofRef.digest":"dad99542f22e0b3817dbae2c10058ef4ae6890adab2e96f8c4d962eb1c28116c"},"code":"BAD_SIGNATURE"},
+    {"name":"tampered uri","base":"proof-with-uri","set":{"approval.proofRef.uri":"https://evil.example/1"},"code":"BAD_SIGNATURE"},
+    {"name":"stripped uri","base":"proof-with-uri","remove":["approval.proofRef.uri"],"code":"BAD_SIGNATURE"},
+    {"name":"stripped proofRef","base":"proof-without-uri","remove":["delegation.proofRef"],"code":"BAD_SIGNATURE"}
+  ]
+}
+```
+
+### 11.3 Canonicalization vectors (surrogates)
+
+`json` is JSON text to parse. `canonical` is the expected `JCS` output, or `null` if canonicalization MUST fail.
+
+```json
+[
+  {"name":"valid pair","json":"\"\\ud83d\\ude00\"","canonical":"\"😀\""},
+  {"name":"valid pair in a key","json":"{\"\\ud83d\\ude00\":1}","canonical":"{\"😀\":1}"},
+  {"name":"lone high surrogate","json":"\"a\\ud83d\"","canonical":null},
+  {"name":"lone low surrogate","json":"\"\\ude00a\"","canonical":null},
+  {"name":"reversed pair (low + high)","json":"\"\\ude00\\ud83d\"","canonical":null},
+  {"name":"lone surrogate after a valid pair","json":"\"\\ud83d\\ude00\\ud83d\"","canonical":null},
+  {"name":"lone surrogate in an object key","json":"{\"\\ud800\":1}","canonical":null},
+  {"name":"nested inside an array","json":"{\"a\":[1,[{\"b\":\"\\udfff\"}]]}","canonical":null}
+]
+```
+
 ## 12. Versioning
 
-- **Strict v1 verifiers:** a v1 verifier accepts only `receiptVersion: "1.0"` with exactly the members in §3, and rejects anything else (fail closed).
-- **Changes need a new version:** producers MUST NOT add members to `"1.0"` receipts. Any new member or changed meaning gets a new `receiptVersion`, which v1 verifiers reject until they are updated.
+- **Strict v1 verifiers:** a verifier accepts only `receiptVersion` `"1.0"` or `"1.1"` with exactly the members in §3, and rejects anything else (fail closed).
+- **1.1 (additive):** adds `effect: "deny"` with `reasonCode` / `policyRuleId`, and `proofRef` in `approval` and `delegation`. Producers MUST emit `"1.0"` for a receipt that uses none of these, so executed-call receipts are unchanged. Verifiers released before 1.1 (`gatezero-core` through 0.3.4) reject 1.1 receipts as `INVALID_RECEIPT`.
+- **Changes need a new version:** producers MUST NOT add members to an existing version. Any new member or changed meaning gets a new `receiptVersion`, which v1 verifiers reject until they are updated.
 - **Older receipts:** `"1.0"` receipts from earlier GateZero releases may lack `integrity`, `taintSources`, `reversibility`, `accountability` or `compensationPlan`. They remain valid under this specification.
 
 ## 13. Security considerations

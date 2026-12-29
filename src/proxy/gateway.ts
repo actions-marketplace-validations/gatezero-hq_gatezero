@@ -81,7 +81,7 @@ import { evaluatePolicy, type PolicyDecision } from "../policy/evaluator.js";
 import { SessionTaint } from "../ifc/session.js";
 import { accountabilityForRule, resolveCompensationPlan } from "../accountability/plan.js";
 import type { Accountability, CompensationPlan, Reversibility } from "../accountability/types.js";
-import { canonicalJson } from "../utils/canonical.js";
+import { assertNoLoneSurrogates, canonicalJson, escapeLoneSurrogates } from "../utils/canonical.js";
 import type { LoadedPolicy } from "../policy/loader.js";
 import { detectToolPoisoning, summarizePoisoning } from "../policy/poisoning.js";
 import { effectivePinning, toolSchemaDigest, type EffectivePinning } from "../policy/toolpin.js";
@@ -449,6 +449,8 @@ export class Gateway {
 
     try {
       redactedArgs = this.#redact(args);
+      // Ill-formed Unicode cannot be hashed or signed: deny (audited below) before anything runs.
+      assertNoLoneSurrogates({ tool, arguments: args });
 
       // Schema pinning: may need a downstream tools/list, so it runs before the synchronous section below.
       const integrity = await this.#verdictForCall(tool, ctx.signal);
@@ -714,7 +716,8 @@ export class Gateway {
       result = withoutGatezeroMeta(this.#scrub(raw) as CallToolResult);
       auditReason = result.isError === true ? "Downstream returned an error result" : "Downstream call completed";
     } catch (err: unknown) {
-      const message = this.#scrub.text(errorMessage(err)).slice(0, 1000);
+      // slice() may cut a surrogate pair in half; keep our own error text hashable.
+      const message = escapeLoneSurrogates(this.#scrub.text(errorMessage(err)).slice(0, 1000));
       result = deniedResult(`Downstream tool call failed: ${message}`);
       auditReason = `Downstream call failed: ${message.slice(0, 500)}`;
     }

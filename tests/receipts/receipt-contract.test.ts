@@ -19,7 +19,7 @@ import { generateSigningKeyPair, loadPublicKey, signingKeyFromPem } from "../../
 import { CompensationPlanSchema } from "../../src/accountability/types.js";
 import { TaintSourceSchema } from "../../src/ifc/session.js";
 import * as receipts from "../../src/receipts/index.js";
-import { ActionReceiptSchema, RECEIPT_DOMAIN, RECEIPT_VERSION, ReceiptApprovalSchema, ReceiptDelegationSchema, verifyActionReceipt } from "../../src/receipts/index.js";
+import { ActionReceiptSchema, issueActionReceipt, ProofRefSchema, RECEIPT_DOMAIN, RECEIPT_VERSION, RECEIPT_VERSION_1_1, ReceiptApprovalSchema, ReceiptDelegationSchema, verifyActionReceipt } from "../../src/receipts/index.js";
 import { canonicalJson } from "../../src/utils/canonical.js";
 import * as verifyPackage from "../../src/verify/index.js";
 import { ARG_SECRET, emitRealReceipts, type EmittedReceipt } from "./emit-real-receipts.js";
@@ -43,14 +43,26 @@ const def = (name: string): Json => ((SCHEMA["$defs"] as Json)[name] ?? {}) as J
 // node:crypto only (no GateZero code): what a Python/Go/Rust port would do.
 // ---------------------------------------------------------------------------
 
+/** No surrogate outside a high + low pair, checked code unit by code unit. */
+function wellFormed(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0xd800 || c > 0xdfff) continue;
+    const next = s.charCodeAt(i + 1);
+    if (c > 0xdbff || !(next >= 0xdc00 && next <= 0xdfff)) return false;
+    i++;
+  }
+  return true;
+}
 /** RFC 8785 for JSON data (spec §5): sorted keys (UTF-16 order), compact, JSON.stringify scalars. */
 function jcs(v: unknown): string {
+  if (typeof v === "string" && !wellFormed(v)) throw new Error("lone surrogate");
   if (v === null || typeof v === "boolean" || typeof v === "number" || typeof v === "string") return JSON.stringify(v);
   if (Array.isArray(v)) return `[${v.map(jcs).join(",")}]`;
   const o = v as Json;
   return `{${Object.keys(o)
     .sort()
-    .map((k) => `${JSON.stringify(k)}:${jcs(o[k])}`)
+    .map((k) => `${jcs(k)}:${jcs(o[k])}`)
     .join(",")}}`;
 }
 const sha256 = (s: string | Buffer): string => createHash("sha256").update(s).digest("hex");
@@ -80,9 +92,14 @@ function independentVerify(text: string, publicKeyPem: string, expectedArgs?: un
   }
   if (typeof r !== "object" || r === null || Array.isArray(r)) return { ok: false, code: "INVALID_RECEIPT", why: "not an object" };
   const receipt = r as Json;
-  if (receipt["receiptVersion"] !== "1.0") return { ok: false, code: "INVALID_RECEIPT", why: "version" };
+  if (receipt["receiptVersion"] !== "1.0" && receipt["receiptVersion"] !== "1.1") return { ok: false, code: "INVALID_RECEIPT", why: "version" };
   const errors = validate(SCHEMA, receipt);
   if (errors.length > 0) return { ok: false, code: "INVALID_RECEIPT", why: errors.join("; ") };
+  try {
+    jcs(receipt);
+  } catch {
+    return { ok: false, code: "INVALID_RECEIPT", why: "lone surrogate" };
+  }
   const sem = semanticIssues(receipt);
   if (sem.length > 0) return { ok: false, code: "INVALID_RECEIPT", why: sem.join(",") };
   let key: KeyObject;
@@ -123,6 +140,8 @@ function resign(body: Json, privateKeyPem: string, domain = RECEIPT_DOMAIN): Jso
 const keys = generateSigningKeyPair();
 const otherKeys = generateSigningKeyPair();
 let emitted: EmittedReceipt[] = [];
+/** Receipts with 1.1 members. The gateways do not emit these yet, so they are derived from emitted ones and signed by the reference issuer. */
+let issued11: EmittedReceipt[] = [];
 const parsed = (e: EmittedReceipt): Json => JSON.parse(e.json) as Json;
 const byName = (prefix: string): EmittedReceipt => {
   const e = emitted.find((x) => x.name.startsWith(prefix));
@@ -131,7 +150,20 @@ const byName = (prefix: string): EmittedReceipt => {
 };
 
 beforeAll(async () => {
-  emitted = await emitRealReceipts(signingKeyFromPem(keys.privateKeyPem));
+  const signer = signingKeyFromPem(keys.privateKeyPem);
+  emitted = await emitRealReceipts(signer);
+  const issue = (name: string, from: string, change: (r: Json) => Json): EmittedReceipt => {
+    const e = byName(from);
+    const { receiptVersion: _v, keyId: _k, signature: _s, ...body } = parsed(e);
+    return { ...e, name, json: JSON.stringify(issueActionReceipt(change(body) as unknown as receipts.ActionReceiptBody, signer)) };
+  };
+  const proofRef = { format: "example-proof-v1", digest: "ab".repeat(32), uri: "https://proofs.example/1" };
+  const deny = ({ resultHash: _r, isError: _e, matchedRuleId: _m, reversibility: _v, ...rest }: Json): Json => ({ ...rest, effect: "deny" });
+  issued11 = [
+    issue("deny + delegation proofRef", "allow + delegation", (r) => ({ ...deny(r), reasonCode: "POLICY_DENY", policyRuleId: "deny-all", delegation: { ...(r["delegation"] as Json), proofRef } })),
+    issue("deny, tainted, reasonCode only", "untrusted", (r) => ({ ...deny(r), reasonCode: "TAINT_VIOLATION" })),
+    issue("approval proofRef", "human approval", (r) => ({ ...r, approval: { ...(r["approval"] as Json), proofRef } })),
+  ];
 }, 60_000);
 
 describe("spec, schema and code are in sync", () => {
@@ -155,6 +187,7 @@ describe("spec, schema and code are in sync", () => {
     expect([...(SCHEMA["required"] as string[])].sort()).toEqual(required);
     expect(Object.keys(props(def("approval"))).sort()).toEqual(keysOf(ReceiptApprovalSchema));
     expect(Object.keys(props(def("delegation"))).sort()).toEqual(keysOf(ReceiptDelegationSchema));
+    expect(Object.keys(props(def("proofRef"))).sort()).toEqual(keysOf(ProofRefSchema));
     expect(Object.keys(props(def("spend"))).sort()).toEqual(keysOf(shape.spend));
     expect(Object.keys(props(def("accountability"))).sort()).toEqual(keysOf(shape.accountability));
     expect(Object.keys(props(def("compensationPlan"))).sort()).toEqual(keysOf(CompensationPlanSchema));
@@ -171,7 +204,7 @@ describe("spec, schema and code are in sync", () => {
   it("the spec states the code's version, signature domain and failure codes", () => {
     expect(RECEIPT_DOMAIN_FROM_SPEC).toBe(RECEIPT_DOMAIN);
     expect(SPEC).toContain(`receiptVersion: "${RECEIPT_VERSION}"`);
-    expect((props(SCHEMA)["receiptVersion"] as Json)["const"]).toBe(RECEIPT_VERSION);
+    expect((props(SCHEMA)["receiptVersion"] as Json)["enum"]).toEqual([RECEIPT_VERSION, RECEIPT_VERSION_1_1]);
     for (const code of FAILURE_CODES) expect(SPEC).toContain(`\`${code}\``);
   });
 
@@ -186,8 +219,20 @@ describe("spec, schema and code are in sync", () => {
 
 describe("real emitted receipts conform", () => {
   it("together exercise every member the schema defines", () => {
-    const seen = new Set(emitted.flatMap((e) => Object.keys(parsed(e))));
-    expect([...seen].sort()).toEqual(Object.keys(props(SCHEMA)).sort());
+    const members = (list: EmittedReceipt[]) => new Set(list.flatMap((e) => Object.keys(parsed(e))));
+    const denyOnly = ["policyRuleId", "reasonCode"];
+    expect([...members(emitted), ...denyOnly].sort()).toEqual(Object.keys(props(SCHEMA)).sort());
+    expect([...members(issued11)]).toEqual(expect.arrayContaining(denyOnly));
+  });
+
+  it("the gateway still emits 1.0 for executed calls; receipts with 1.1 members are 1.1", () => {
+    expect(emitted.map((e) => parsed(e)["receiptVersion"])).toEqual(emitted.map(() => "1.0"));
+    expect(issued11.map((e) => parsed(e)["receiptVersion"])).toEqual(issued11.map(() => "1.1"));
+    for (const e of issued11) {
+      expect(validate(SCHEMA, parsed(e)), e.name).toEqual([]);
+      expect(verifyActionReceipt(parsed(e), { publicKeyPem: keys.publicKeyPem, expectedArgs: e.args }), e.name).toMatchObject({ ok: true });
+      expect(independentVerify(e.json, keys.publicKeyPem, e.args), e.name).toEqual({ ok: true });
+    }
   });
 
   it("each validates against the JSON Schema, passes S1-S5 and verifies with the reference AND the independent verifier", () => {
@@ -252,6 +297,61 @@ describe("the published test vector (spec §11)", () => {
   });
 });
 
+describe("the published 1.1 and canonicalization vectors (spec §11.2, §11.3)", () => {
+  const block = (heading: string): unknown => JSON.parse(new RegExp(`### ${heading}[\\s\\S]*?\`\`\`json\\n([\\s\\S]*?)\`\`\``).exec(SPEC)?.[1] ?? "null");
+  const v11 = block("11\\.2") as {
+    publicKeyPem: string;
+    arguments: Json;
+    valid: { name: string; receipt: Json; signingInputSha256: string }[];
+    invalid: { name: string; base: string; set?: Json; remove?: string[]; code: string }[];
+  };
+  const canon = block("11\\.3") as { name: string; json: string; canonical: string | null }[];
+
+  it("valid vectors verify with both verifiers", () => {
+    expect(v11.valid.length).toBe(4);
+    for (const { name, receipt, signingInputSha256 } of v11.valid) {
+      const { signature: _s, ...unsigned } = receipt;
+      expect(sha256(RECEIPT_DOMAIN + jcs(unsigned)), name).toBe(signingInputSha256);
+      expect(verifyActionReceipt(receipt, { publicKeyPem: v11.publicKeyPem, expectedArgs: v11.arguments }), name).toMatchObject({ ok: true });
+      expect(independentVerify(JSON.stringify(receipt), v11.publicKeyPem, v11.arguments), name).toEqual({ ok: true });
+    }
+  });
+
+  it("invalid vectors fail with the published code in both verifiers", () => {
+    expect(v11.invalid.length).toBe(20);
+    for (const { name, base, set = {}, remove = [], code } of v11.invalid) {
+      const receipt = clone(v11.valid.find((v) => v.name === base)?.receipt ?? {});
+      const parentOf = (path: string): [Json, string] => {
+        const at = path.split(".");
+        const last = at.pop() ?? "";
+        return [at.reduce<Json>((node, k) => node[k] as Json, receipt), last];
+      };
+      for (const [path, value] of Object.entries(set)) {
+        const [node, k] = parentOf(path);
+        node[k] = value;
+      }
+      for (const path of remove) {
+        const [node, k] = parentOf(path);
+        expect(node, name).toHaveProperty([k]);
+        delete node[k];
+      }
+      expect(verifyActionReceipt(receipt, { publicKeyPem: v11.publicKeyPem }), name).toMatchObject({ ok: false, code });
+      expect(independentVerify(JSON.stringify(receipt), v11.publicKeyPem), name).toMatchObject({ ok: false, code });
+    }
+  });
+
+  it("canonicalization vectors", () => {
+    expect(canon.length).toBe(8);
+    for (const { name, json, canonical } of canon) {
+      const value: unknown = JSON.parse(json);
+      for (const f of [canonicalJson, jcs]) {
+        if (canonical === null) expect(() => f(value), name).toThrow(/surrogate/);
+        else expect(f(value), name).toBe(canonical);
+      }
+    }
+  });
+});
+
 describe("fail-closed rejection", () => {
   const both = (value: unknown, pem = keys.publicKeyPem) => ({
     reference: verifyActionReceipt(value, { publicKeyPem: pem }),
@@ -281,11 +381,17 @@ describe("fail-closed rejection", () => {
         expect(validate(SCHEMA, r).join(), `${e.name} -${field}`).toMatch(new RegExp(`missing ${field}`));
         expectCode(r, "INVALID_RECEIPT", `${e.name} -${field}`);
       }
+      // Conditional in the schema, but still mandatory on every executed call.
+      for (const field of ["resultHash", "isError", "matchedRuleId"]) {
+        const r = parsed(e);
+        delete r[field];
+        expectCode(resign(r, keys.privateKeyPem), "INVALID_RECEIPT", `${e.name} -${field}`);
+      }
     }
   });
 
   it("unknown version is rejected even with a VALID signature over it", () => {
-    for (const version of ["1.1", "2.0", "1", "v1", "", 1, 1.0, null]) {
+    for (const version of ["1.2", "2.0", "1", "v1", "", 1, 1.0, null]) {
       const r = resign({ ...parsed(byName("spend")), receiptVersion: version }, keys.privateKeyPem);
       expectCode(r, "INVALID_RECEIPT", `receiptVersion ${JSON.stringify(version)}`);
     }
@@ -424,7 +530,7 @@ describe("JSON Schema + S1-S5 accept exactly what the reference verifier accepts
       const node = getAt(r, p);
       if (typeof node === "object" && node !== null && !Array.isArray(node)) yield [`+${p.join(".") || "(root)"}.unknownMember`, edit(r, [...p, "unknownMember"], { set: 1 })];
     }
-    // Targeted conditionals (C1-C5) and semantic rules (S1-S5).
+    // Targeted conditionals (C1-C9) and semantic rules (S1-S5).
     yield ["C1 effect=require_approval w/o approval", { ...r, effect: "require_approval", approval: undefined }];
     yield ["C2 allow + approval", { ...r, effect: "allow" }];
     yield ["C3 untrusted w/o sources", { ...r, integrity: "untrusted", taintSources: [] }];
@@ -432,6 +538,22 @@ describe("JSON Schema + S1-S5 accept exactly what the reference verifier accepts
     yield ["C4 declassified w/o approval", { ...r, declassifiedBy: "alice", approval: undefined }];
     yield ["C5 plan on error", { ...r, isError: true }];
     yield ["C5 plan not compensable", { ...r, reversibility: "irreversible" }];
+    const proofRef = { format: "f", digest: "a".repeat(64) };
+    if (r["approval"] !== undefined) yield ["C6 1.0 + approval proofRef", { ...r, receiptVersion: "1.0", approval: { ...(r["approval"] as Json), proofRef } }];
+    if (r["delegation"] !== undefined) yield ["C6 1.0 + delegation proofRef", { ...r, receiptVersion: "1.0", delegation: { ...(r["delegation"] as Json), proofRef } }];
+    yield ["1.1 + proofRefs", { ...r, receiptVersion: "1.1", ...(r["approval"] !== undefined ? { approval: { ...(r["approval"] as Json), proofRef } } : {}) }];
+    if (r["effect"] === "deny") {
+      yield ["C6 1.0 deny", { ...r, receiptVersion: "1.0" }];
+      yield ["C9 deny w/o reason", { ...r, reasonCode: undefined, policyRuleId: undefined }];
+      for (const [k, v] of Object.entries({ resultHash: "a".repeat(64), isError: false, matchedRuleId: "x", spend: { amountMinor: 1, currency: "USD" }, reversibility: "reversible", accountability: { owner: "x" } })) {
+        yield [`C8 deny + ${k}`, { ...r, [k]: v }];
+        yield [`C8 deny + null ${k}`, { ...r, [k]: null }];
+      }
+    } else {
+      yield ["C7 executed + reasonCode", { ...r, receiptVersion: "1.1", reasonCode: "X" }];
+      yield ["C7 executed + policyRuleId", { ...r, receiptVersion: "1.1", policyRuleId: "x" }];
+      yield ["C7 executed w/o resultHash", { ...r, resultHash: undefined }];
+    }
     yield ["S1", r["approval"] !== undefined ? { ...r, approval: { ...(r["approval"] as Json), argsHash: "0".repeat(64) } } : r];
     yield ["S2", r["declassifiedBy"] !== undefined ? { ...r, declassifiedBy: "mallory" } : r];
     yield ["S3", r["compensationPlan"] !== undefined ? { ...r, compensationPlan: { ...(r["compensationPlan"] as Json), server: "other" } } : r];
@@ -447,7 +569,7 @@ describe("JSON Schema + S1-S5 accept exactly what the reference verifier accepts
     const disagreements: string[] = [];
     const firedSemantic = new Set<string>();
     const firedStructural = new Set<string>();
-    for (const e of emitted) {
+    for (const e of [...emitted, ...issued11]) {
       for (const [name, raw] of mutations(parsed(e))) {
         const m = clone(raw); // drops `undefined` members, exactly like the wire
         total++;
@@ -462,6 +584,6 @@ describe("JSON Schema + S1-S5 accept exactly what the reference verifier accepts
     expect(disagreements).toEqual([]);
     expect(total).toBeGreaterThan(2000);
     expect([...firedSemantic].sort()).toEqual(["S1", "S2", "S3", "S4", "S5"]);
-    expect([...firedStructural].sort()).toEqual(["C1", "C2", "C3", "C4", "C5"]);
+    expect([...firedStructural].sort()).toEqual(["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"]);
   });
 });

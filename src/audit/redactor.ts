@@ -6,6 +6,7 @@
  * excessive depth, oversized strings, non-JSON values) is replaced by a marker
  * rather than copied through unscanned.
  */
+import { escapeLoneSurrogates } from "../utils/canonical.js";
 import { applyDetectors, type DetectorName } from "./detectors.js";
 
 export const REDACTED = "[REDACTED]";
@@ -61,7 +62,9 @@ function isPlainObject(value: object): value is Record<string, unknown> {
 
 function redactString(text: string, r: CompiledRedactor): string {
   if (text.length > r.maxStringLength) return REDACTED_TOO_LONG;
-  return r.detectors.size === 0 ? text : applyDetectors(text, r.detectors);
+  // Lone surrogates cannot be canonicalized; keep them visible as `\udXXX` text.
+  const safe = escapeLoneSurrogates(text);
+  return r.detectors.size === 0 ? safe : applyDetectors(safe, r.detectors);
 }
 
 function walk(value: unknown, r: CompiledRedactor, depth: number, ancestors: Set<object>): unknown {

@@ -142,7 +142,7 @@ import {
   MAX_COMPLIANCE_BUNDLE_BYTES,
 } from "./compliance/index.js";
 import { isLoopbackHost, startHttpGateway, type HttpGateway } from "./proxy/http-gateway.js";
-import { verifyActionReceipt } from "./receipts/receipt.js";
+import { verifyActionReceipt, type ProofRef } from "./receipts/receipt.js";
 import { BudgetLedger, formatMinor } from "./budget/ledger.js";
 import { CLAIM_KINDS, createRemediationClaim, verifyRemediationClaim, verifyReversalReceipt, type ClaimKind, type ReversalReceipt } from "./accountability/records.js";
 import { executeRollback, FileReversalLedger } from "./accountability/rollback.js";
@@ -1017,21 +1017,23 @@ async function verifyReceiptCommand(args: readonly string[], io: CliIO): Promise
   }
   const r = verified.receipt;
   const d = r.delegation;
+  const denied = r.effect === "deny";
+  const proof = (p: ProofRef | undefined): string => (p !== undefined ? ` [proof ${p.format} sha256:${p.digest}${p.uri !== undefined ? ` ${p.uri}` : ""}; not checked]` : "");
   io.stdout.write(
     [
       "OK: action receipt is valid",
       `  receipt:    ${r.receiptId} (issued ${r.issuedAt})`,
-      `  call:       ${r.server}/${r.tool} (requestId ${r.requestId})${r.isError ? " [returned an error]" : ""}`,
-      `  policy:     ${r.policyHash} (rule ${r.matchedRuleId}, effect ${r.effect})`,
-      `  approval:   ${r.approval !== undefined ? `${r.approval.approverId} at ${r.approval.approvedAt} (approvalId ${r.approval.approvalId})` : "none (allowed by policy)"}`,
-      `  delegation: ${d !== undefined ? `${d.chainPath.join(" -> ")} (root ${d.rootPrincipal}, depth ${d.depth})` : "none"}`,
+      `  call:       ${r.server}/${r.tool} (requestId ${r.requestId})${denied ? " [DENIED: never executed]" : r.isError === true ? " [returned an error]" : ""}`,
+      `  policy:     ${r.policyHash} (rule ${r.matchedRuleId ?? r.policyRuleId ?? "none"}, effect ${r.effect}${r.reasonCode !== undefined ? `, reason ${r.reasonCode}` : ""})`,
+      `  approval:   ${r.approval !== undefined ? `${r.approval.approverId} at ${r.approval.approvedAt} (approvalId ${r.approval.approvalId})${proof(r.approval.proofRef)}` : denied ? "none (denied)" : "none (allowed by policy)"}`,
+      `  delegation: ${d !== undefined ? `${d.chainPath.join(" -> ")} (root ${d.rootPrincipal}, depth ${d.depth})${proof(d.proofRef)}` : "none"}`,
       `  spend:      ${r.spend !== undefined ? formatMinor(r.spend.amountMinor, r.spend.currency) : "none (unmetered)"}`,
       `  audit link: seq ${r.auditSeq}, entryHash ${r.auditEntryHash}`,
       `  integrity:  ${r.integrity ?? "not recorded"}${r.declassifiedBy !== undefined ? ` (declassified by ${r.declassifiedBy})` : ""}`,
       `  reversible: ${r.reversibility ?? "not recorded"}${r.compensationPlan !== undefined ? ` (compensation ${r.compensationPlan.tool} until ${r.compensationPlan.expiresAt})` : ""}`,
       `  owner:      ${formatAccountability(r.accountability)}`,
       `  arguments:  ${values["args-json"] !== undefined ? "MATCH (--args-json hashes to argsHash)" : `argsHash ${r.argsHash} (pass --args-json to check)`}`,
-      `  result:     ${result !== undefined ? "MATCH (the result in the file hashes to resultHash)" : `resultHash ${r.resultHash}`}`,
+      `  result:     ${result !== undefined ? "MATCH (the result in the file hashes to resultHash)" : r.resultHash !== undefined ? `resultHash ${r.resultHash}` : "none (never executed)"}`,
       `  signature:  verified (Ed25519 key ${r.keyId})`,
       "",
     ].join("\n"),

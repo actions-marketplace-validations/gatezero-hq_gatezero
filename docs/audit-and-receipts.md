@@ -55,6 +55,8 @@ node dist/cli.js verify-receipt --file receipt.json --public-key ./keys/gatezero
 **Guarantees and limits:**
 - **Domain-separated signatures:** audit-entry, checkpoint and delegation signatures can't pass as receipt signatures.
 - **No forging:** a downstream server can't inject its own `_meta.gatezero`; GateZero strips it.
-- **Who gets one:** denied calls get no receipt; without a signing key nothing changes.
+- **Who gets one:** the gateways issue receipts for executed calls only; without a signing key nothing changes. The format also defines signed **deny receipts** (`effect: "deny"`, version `1.1`), which `issueActionReceipt` and the verifiers support but the gateways do not emit yet.
+- **Valid does not mean executed:** check that `effect` is not `deny` before treating a receipt as evidence that a call ran.
+- **External evidence:** `approval` and `delegation` may carry an optional, format-agnostic `proofRef` (`format`, `digest`, optional `uri`). It is signed, but never parsed or fetched.
 - **Open specification:** the exact format, canonicalization and verification steps for independent implementations are in [action-receipt-spec.md](action-receipt-spec.md) ([JSON Schema](../schemas/action-receipt-v1.schema.json)).
 - **Not single-use:** a receipt is a statement that a call happened, not something you redeem. Counterparties that care about replay should track `receiptId`.

@@ -21,6 +21,18 @@ const readEntries = async (path: string): Promise<AuditEntry[]> =>
     .map((l) => JSON.parse(l) as AuditEntry);
 
 describe("AuditLogger + verifyAuditLog", () => {
+  it("events with lone surrogates are still logged (escaped, within field caps) and the chain verifies", async () => {
+    const path = join(await tempDir(), "audit.jsonl");
+    const logger = await AuditLogger.open(loggerOptions(path));
+    await logger.log(event(1, { tool: "\ud800".repeat(256), agentId: "bot\udc00", reason: "bad \ud800", arguments: { "k\ud800": ["v\udfff", "😀"] } }));
+    const [entry] = await readEntries(path);
+    expect(entry).toMatchObject({ reason: "bad \\ud800", arguments: { "k\\ud800": ["v\\udfff", "😀"] } });
+    expect(entry?.tool).toMatch(/^\\ud800\\ud800/);
+    expect(entry?.tool).toHaveLength(256);
+    expect(await verifyAuditLog(path)).toMatchObject({ valid: true });
+    await expect(AuditLogger.open(loggerOptions(path))).resolves.toBeDefined();
+  });
+
   it("writes a valid multi-entry hash chain", async () => {
     const path = join(await tempDir(), "nested", "dir", "audit.jsonl");
     const logger = await AuditLogger.open(loggerOptions(path));

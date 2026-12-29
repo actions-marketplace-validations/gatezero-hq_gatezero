@@ -126,7 +126,7 @@ async function call(tool: string, args: Record<string, unknown>): Promise<Action
 function showReceipt(r: ActionReceipt): void {
   kv("receipt", `${r.receiptId}  ${c.dim(`(Ed25519 ${r.keyId}, audit seq ${r.auditSeq})`)}`);
   kv("policyHash", `${short(r.policyHash)} ${c.dim("= sha256 of the exact policy file in force")}`);
-  kv("rule", r.matchedRuleId);
+  kv("rule", r.matchedRuleId ?? "?");
   const a = r.accountability;
   kv("accountable", a === undefined ? "not declared" : `${c.bold(a.owner)}${a.liabilityCapMinor !== undefined && a.currency !== undefined ? ` (liability cap ${formatMinor(a.liabilityCapMinor, a.currency)})` : ""}`);
   kv("reversibility", r.reversibility === "irreversible" ? c.red(r.reversibility) : c.green(r.reversibility ?? "?"));

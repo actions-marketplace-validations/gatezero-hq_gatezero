@@ -18,7 +18,7 @@
  */
 import { mkdir, open, stat } from "node:fs/promises";
 import { dirname } from "node:path";
-import { canonicalJson } from "../utils/canonical.js";
+import { canonicalJson, escapeLoneSurrogates } from "../utils/canonical.js";
 import {
   AuditEventSchema,
   GENESIS_HASH,
@@ -53,6 +53,21 @@ const TAIL_CHUNK_BYTES = 64 * 1024;
 const MAX_LINE_BYTES = 16 * 1024 * 1024;
 
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/**
+ * Deep copy with lone surrogates made visible (`\ud83d` as text): an agent must
+ * not be able to make its own denial unauditable with an ill-formed tool name.
+ * No string gets longer (in code points), so the entry schema's caps still hold.
+ */
+function wellFormed<T>(value: T): T {
+  if (typeof value === "string") {
+    const safe = escapeLoneSurrogates(value);
+    return (safe === value ? value : [...safe].slice(0, [...value].length).join("")) as T;
+  }
+  if (Array.isArray(value)) return value.map((v: unknown) => wellFormed(v)) as T;
+  if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wellFormed<unknown>(v)])) as T;
+  return value;
+}
 
 /** Read the last line of a non-empty file that must end with "\n". */
 async function readLastLine(path: string, size: number): Promise<string> {
@@ -241,8 +256,10 @@ export class AuditLogger {
 
   #build(event: AuditEvent): { entry: AuditEntry; line: string } {
     const valid = AuditEventSchema.parse(event);
+    // `reason` and `arguments` are made well-formed by the redactor below.
+    const { reason: _reason, arguments: _arguments, ...fields } = valid;
     const unhashed: UnhashedAuditEntry = {
-      ...valid,
+      ...wellFormed(fields),
       reason: redactText(valid.reason, this.#redaction),
       arguments: this.#redact(valid.arguments ?? {}),
       ...(valid.delegation !== undefined

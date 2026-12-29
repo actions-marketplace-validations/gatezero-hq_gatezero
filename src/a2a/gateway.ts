@@ -39,6 +39,7 @@ import type { A2APeer } from "../policy/schema.js";
 import type { CredentialSource } from "../config/secrets.js";
 import { DynamicSecrets, createResponseScrubber, type Scrubber } from "../proxy/scrub.js";
 import { issueActionReceipt, receiptHash } from "../receipts/receipt.js";
+import { assertNoLoneSurrogates, escapeLoneSurrogates } from "../utils/canonical.js";
 import { fetchAgentCard, readBounded, verifyAgentCard, type AgentCard, type CardFailureCode } from "./card.js";
 import { A2A_DISPATCH_METHODS, authorizeA2A, extractCostCents, extractSkill } from "./policy.js";
 import { createTaintHeader, RECEIPT_HEADER, TAINT_HEADER } from "./taint.js";
@@ -262,6 +263,13 @@ export class A2AGateway {
       return deny(code, reason);
     };
 
+    // Ill-formed Unicode cannot be hashed or signed: deny before anything is dispatched.
+    try {
+      assertNoLoneSurrogates({ id: rpc.id, method: rpc.method, params });
+    } catch (err: unknown) {
+      return auditDeny("A2A_INVALID_REQUEST", `A2A_INVALID_REQUEST: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
     // 1. Deterministic authorization.
     const decision = authorizeA2A(this.#o.loaded.policy.a2a, { peerId, method: rpc.method, skill }, { integrity: session.snapshot().integrity });
     if (decision.effect === "deny") return auditDeny(decision.code, decision.reason);
@@ -376,7 +384,7 @@ export class A2AGateway {
         if (typeof responseBody !== "object" || responseBody === null || Array.isArray(responseBody)) throw new Error("peer returned a non-object JSON-RPC response");
       } catch (err: unknown) {
         peerFailed = true;
-        responseBody = { jsonrpc: "2.0", id: rpc.id, error: { code: A2A_PEER_ERROR, message: `A2A peer unavailable: ${this.#scrub.text(err instanceof Error ? err.message : String(err)).slice(0, 300)}` } };
+        responseBody = { jsonrpc: "2.0", id: rpc.id, error: { code: A2A_PEER_ERROR, message: `A2A peer unavailable: ${escapeLoneSurrogates(this.#scrub.text(err instanceof Error ? err.message : String(err)).slice(0, 300))}` } };
       }
 
       // Cross-agent taint: whatever an untrusted peer returned is untrusted data.

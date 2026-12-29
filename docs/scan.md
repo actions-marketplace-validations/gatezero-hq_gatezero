@@ -1,11 +1,11 @@
-# 3-second check: `npx gatezero-core@0.3.4 scan`
+# 3-second check: `npx gatezero-core@0.3.5 scan`
 
 [← GateZero README](../README.md) · [All docs](README.md)
 
 Find out what your AI agents can reach right now. No install, no config, no network:
 
 ```bash
-npx gatezero-core@0.3.4 scan
+npx gatezero-core@0.3.5 scan
 ```
 
 It reads (never modifies, never executes) the MCP configs of Claude Desktop, Claude Code, Cursor, VS Code and Windsurf on Windows, macOS and Linux, plus `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` in the current directory, and reports:
@@ -51,7 +51,7 @@ It reads (never modifies, never executes) the MCP configs of Claude Desktop, Cla
 `INVALID_CONFIG` and `PROBE_FAILED` are listed separately as unmapped.
 
 ```bash
-npx gatezero-core@0.3.4 scan --format owasp
+npx gatezero-core@0.3.5 scan --format owasp
 ```
 
 ```
@@ -97,7 +97,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: gatezero-hq/gatezero@v0.3.4   # runs gatezero-core@0.3.4 by default
+      - uses: gatezero-hq/gatezero@v0.3.5   # runs gatezero-core@0.3.5 by default
 ```
 
 The scan step never aborts early. It records the exit code of `npx --yes gatezero-core@<version> scan --format <format> [--strict] -- <path>`, writes the SARIF log to `sarif-file`, and uploads it with `github/codeql-action/upload-sarif@v4` (category `gatezero`). The upload runs even when the scan found issues. A last gate step then exits with the recorded code. With `format: owasp` the Markdown report is printed and also appended to the job summary.
@@ -110,7 +110,7 @@ The scan step never aborts early. It records the exit code of `npx --yes gatezer
 | `format` | `sarif` | `sarif`, `owasp`, `text` or `json` |
 | `sarif-file` | `gatezero.sarif` | Where the SARIF log is written (format `sarif`) |
 | `upload-sarif` | `true` | Upload to code scanning (format `sarif`; needs `security-events: write`) |
-| `version` | `0.3.4` | An exact semver, or `latest`. Ranges and other tags are rejected. Avoid `latest`: it runs whatever was published last, which is the risk `UNPINNED_SUPPLY_CHAIN` flags |
+| `version` | `0.3.5` | An exact semver, or `latest`. Ranges and other tags are rejected. Avoid `latest`: it runs whatever was published last, which is the risk `UNPINNED_SUPPLY_CHAIN` flags |
 | `probe` | `false` | `true` adds `--probe`, which **starts the configured servers**. Only enable it for configs you trust |
 | `fail-on-findings` | (empty) | Deprecated alias of `strict` from v0.3.3. When set, it overrides `strict` |
 

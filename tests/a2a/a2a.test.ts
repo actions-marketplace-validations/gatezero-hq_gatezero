@@ -294,6 +294,17 @@ describe("A2A gateway end to end", () => {
     expect(denied.map((e) => e.a2a?.code)).toEqual(["A2A_SKILL_DENIED", "A2A_SKILL_DENIED", "A2A_PEER_DENIED", "A2A_METHOD_DENIED"]);
   });
 
+  it("denies and audits a task with a lone surrogate (params or JSON-RPC id); the peer never sees it", async () => {
+    const t = await setup();
+    expect(errCode((await t.send("travel", "message/send", msg("cut \ud83d", { skillId: "book_flight", cost_cents: 1 }))).body)).toBe("A2A_INVALID_REQUEST");
+    const rpc = { jsonrpc: "2.0", id: "\ud800", method: "message/send", params: msg("ok", { skillId: "book_flight", cost_cents: 1 }) };
+    const res = await fetch(`${t.server.url}/a2a/travel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rpc) });
+    expect(errCode((await res.json()) as Record<string, unknown>)).toBe("A2A_INVALID_REQUEST");
+    expect(travel.requests).toHaveLength(0);
+    expect((await t.entries()).map((e) => [e.effect, e.a2a?.code])).toEqual([["deny", "A2A_INVALID_REQUEST"], ["deny", "A2A_INVALID_REQUEST"]]);
+    expect(await verifyAuditLog(t.auditPath, { publicKeyPem: KEYS.publicKeyPem, requireSignatures: true })).toMatchObject({ valid: true });
+  });
+
   it("an untrusted peer taints the session: privileged MCP writes and further peer calls are blocked", async () => {
     const t = await setup();
     const session = t.gateway.session("agent-7");

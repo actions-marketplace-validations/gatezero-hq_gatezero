@@ -116,6 +116,11 @@ describe("verify: requireTrustedContext", () => {
     expect(await verify(verifier({ requireTrustedContext: true }), proof(old))).toMatchObject({ ok: false, code: "TAINTED_SESSION_REJECTED" });
   });
 
+  it("rejects a deny receipt as context, even when no trusted context is required", async () => {
+    const denied = receipt({ effect: "deny", reasonCode: "POLICY_DENY", resultHash: undefined, isError: undefined, matchedRuleId: undefined });
+    for (const v of [verifier({ requireTrustedContext: true }), verifier()]) expect(await verify(v, proof(denied))).toMatchObject({ ok: false, statusCode: 401, code: "INVALID_CONTEXT_RECEIPT" });
+  });
+
   it("rejects a request without any context receipt", async () => {
     expect(await verify(verifier({ requireTrustedContext: true }), proof())).toMatchObject({ ok: false, statusCode: 403, code: "CONTEXT_RECEIPT_MISSING" });
   });

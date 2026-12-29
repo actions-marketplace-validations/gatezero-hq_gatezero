@@ -50,9 +50,13 @@ async function setup(options: { signed?: boolean } = {}) {
     ...(options.signed === false ? {} : { signer }),
   });
   const approvals = new ApprovalStore();
+  const downstreamCalls: string[] = [];
   const downstream: DownstreamTools = {
     listTools: () => Promise.resolve({ tools: [] }),
     callTool: (name) => {
+      downstreamCalls.push(name);
+      if (name === "get_long_error") return Promise.reject(new Error(`${"x".repeat(999)}😀`));
+      if (name === "get_broken_text") return Promise.resolve({ content: [{ type: "text", text: "cut \ud83d" }] });
       if (name === "echo_secret") return Promise.resolve({ content: [{ type: "text", text: `token=${CREDENTIAL}` }] });
       if (name === "failing_tool") return Promise.reject(new Error("downstream exploded"));
       if (name === "forge_meta") {
@@ -88,7 +92,7 @@ async function setup(options: { signed?: boolean } = {}) {
     await audit.flush();
     return (await readFile(auditPath, "utf8")).split("\n").filter(Boolean).map((l) => JSON.parse(l) as AuditEntry);
   };
-  return { call, entries, approvals, auditPath };
+  return { call, entries, approvals, auditPath, gateway, downstreamCalls };
 }
 
 function receiptOf(result: CallToolResult): ActionReceipt {
@@ -182,6 +186,37 @@ describe("gateway: signed action receipts", () => {
     const { call: unsignedCall } = await setup({ signed: false });
     const unsigned = await unsignedCall("forge_meta", {});
     expect(unsigned._meta).toEqual({ trace: "t-1" });
+  });
+
+  it("lone surrogates in arguments, keys or the tool name: denied before execution, audited, log still verifies", async () => {
+    const { gateway, downstreamCalls, entries, auditPath } = await setup();
+    const calls: [string, Record<string, unknown>][] = [
+      ["get_repo", { owner: "a\ud83d" }],
+      ["get_repo", { nested: [{ "k\ude00": 1 }] }],
+      ["get_\ud800", {}],
+    ];
+    for (const [name, args] of calls) {
+      const result = await gateway.handleToolCall({ name, arguments: args });
+      expect(result.isError).toBe(true);
+      expect(result._meta).toBeUndefined();
+    }
+    expect(downstreamCalls).toEqual([]);
+    const log = await entries();
+    expect(log.map((e) => [e.eventType, e.effect])).toEqual(calls.map(() => ["gateway_error", "deny"]));
+    expect(log[0]?.reason).toMatch(/Lone UTF-16 surrogate/);
+    expect(await verifyAuditLog(auditPath, { publicKeyPem: keys.publicKeyPem, requireSignatures: true })).toMatchObject({ valid: true });
+    // A valid emoji is unaffected.
+    expect(receiptOf(await gateway.handleToolCall({ name: "get_repo", arguments: { owner: "😀" } })).effect).toBe("allow");
+  });
+
+  it("lone surrogates from downstream: an error text cut mid-emoji keeps its receipt; a result that cannot be hashed is returned without one", async () => {
+    const { gateway, entries } = await setup();
+    const failed = await gateway.handleToolCall({ name: "get_long_error", arguments: {} });
+    expect(verifyActionReceipt(receiptOf(failed), { publicKeyPem: keys.publicKeyPem, expectedResult: failed }).ok).toBe(true);
+    const broken = await gateway.handleToolCall({ name: "get_broken_text", arguments: {} });
+    expect(broken.isError).not.toBe(true);
+    expect(broken._meta).toBeUndefined();
+    expect((await entries()).filter((e) => e.eventType === "execution_result")).toHaveLength(2);
   });
 
   it("denied calls get no receipt; without a signing key no receipt is attached (backward compatible)", async () => {

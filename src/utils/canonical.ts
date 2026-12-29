@@ -8,7 +8,7 @@
  * - Object keys sorted by UTF-16 code units, recursively.
  * - No insignificant whitespace.
  * - Strings and numbers serialized exactly as `JSON.stringify` does
- *   (so `-0` becomes `0`, lone surrogates are escaped).
+ *   (so `-0` becomes `0`).
  * - `undefined` object properties are omitted; `undefined` array slots and
  *   holes become `null` — both exactly like `JSON.stringify`, i.e. the
  *   canonical form matches what actually goes over the wire.
@@ -16,6 +16,8 @@
  * Rejected with `CanonicalizationError` (never silently changed):
  * - circular references,
  * - `NaN`, `Infinity`, `-Infinity`,
+ * - lone (unpaired) UTF-16 surrogates in any string or object key: they have no
+ *   UTF-8 encoding, so RFC 8785 requires an error (never U+FFFD, never `\ud800`),
  * - `bigint`, functions, symbols, top-level `undefined`,
  * - non-plain objects (Date, Map, Set, Buffer, class instances, ...),
  * - nesting deeper than `MAX_CANONICAL_DEPTH`.
@@ -24,7 +26,7 @@ import { createHash } from "node:crypto";
 
 export const MAX_CANONICAL_DEPTH = 256;
 
-export type CanonicalizationErrorCode = "CIRCULAR" | "NON_FINITE_NUMBER" | "UNSUPPORTED_TYPE" | "MAX_DEPTH";
+export type CanonicalizationErrorCode = "CIRCULAR" | "NON_FINITE_NUMBER" | "UNSUPPORTED_TYPE" | "MAX_DEPTH" | "LONE_SURROGATE";
 
 export class CanonicalizationError extends Error {
   override readonly name = "CanonicalizationError";
@@ -39,6 +41,28 @@ export class CanonicalizationError extends Error {
   }
 }
 
+/** In a `u` regex a valid pair is one code point, so `\p{Surrogate}` matches only unpaired surrogates. */
+const LONE_SURROGATE = /\p{Surrogate}/u;
+const LONE_SURROGATES = /\p{Surrogate}/gu;
+
+/**
+ * Replace each lone surrogate with its visible escape (the six characters
+ * `\ud83d`), leaving valid pairs alone. Only for text GateZero itself writes
+ * (audit copies, error messages); data to be hashed or signed is rejected instead.
+ */
+export function escapeLoneSurrogates(text: string): string {
+  return text.replace(LONE_SURROGATES, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
+}
+
+/** Throws `CanonicalizationError` (LONE_SURROGATE) if any string or key in JSON-like `value` has one. */
+export function assertNoLoneSurrogates(value: unknown): void {
+  try {
+    canonicalJson(value);
+  } catch (err: unknown) {
+    if (err instanceof CanonicalizationError && err.code === "LONE_SURROGATE") throw err;
+  }
+}
+
 function isPlainObject(value: object): value is Record<string, unknown> {
   const proto: unknown = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
@@ -47,6 +71,7 @@ function isPlainObject(value: object): value is Record<string, unknown> {
 function serialize(value: unknown, out: string[], ancestors: Set<object>, depth: number, path: string): void {
   switch (typeof value) {
     case "string":
+      if (LONE_SURROGATE.test(value)) throw new CanonicalizationError("LONE_SURROGATE", path, "Lone UTF-16 surrogate in string");
       out.push(JSON.stringify(value));
       return;
     case "boolean":
@@ -91,6 +116,9 @@ function serialize(value: unknown, out: string[], ancestors: Set<object>, depth:
     for (const key of Object.keys(value).sort()) {
       const item = value[key];
       if (item === undefined) continue;
+      if (LONE_SURROGATE.test(key)) {
+        throw new CanonicalizationError("LONE_SURROGATE", `${path}.${escapeLoneSurrogates(key)}`, "Lone UTF-16 surrogate in object key");
+      }
       if (!first) out.push(",");
       first = false;
       out.push(JSON.stringify(key), ":");

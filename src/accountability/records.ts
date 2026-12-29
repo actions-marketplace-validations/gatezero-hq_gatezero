@@ -288,9 +288,13 @@ export function createRemediationClaim(input: CreateClaimInput): ClaimResult {
   }
 }
 
+/** A deny receipt proves a refusal: there is no action to remediate or reverse. */
+const NEVER_EXECUTED = { ok: false, code: "INVALID_RECEIPT", reason: "The receipt records a denied call that never executed" } as const;
+
 /** Semantic rules shared by creation and verification. */
 function checkClaimRules(c: UnsignedClaim): Extract<ClaimResult, { ok: false }> | null {
   const r = c.receipt;
+  if (r.effect === "deny") return NEVER_EXECUTED;
   switch (c.kind) {
     case "irreversible_action":
       if (r.reversibility === "reversible" || r.reversibility === "compensable") {
@@ -408,6 +412,7 @@ export function verifyAccountabilityChain(input: AccountabilityChainInput): Acco
   const receipt = verifyActionReceipt(input.receipt, { publicKeyPem: input.publicKeyPem });
   if (!receipt.ok) return { ok: false, stage: "receipt", code: "INVALID_RECEIPT", reason: receipt.reason };
   const r = receipt.receipt;
+  if (r.effect === "deny") return { ...NEVER_EXECUTED, stage: "receipt" };
   let reversal: ReversalReceipt | undefined;
   if (input.reversal !== undefined) {
     const rev = verifyReversalReceipt(input.reversal, { publicKeyPem: input.publicKeyPem, originalReceipt: r });

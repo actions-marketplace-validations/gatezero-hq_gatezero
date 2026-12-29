@@ -2,7 +2,8 @@
  * Portable Cryptographic Action Receipts.
  *
  * A receipt is a compact, self-contained, Ed25519-signed statement that
- * GateZero authorized and executed ONE tool call:
+ * GateZero authorized and executed ONE tool call, or (effect "deny", version
+ * "1.1") that it refused one. For an executed call:
  *   - what ran:          server, tool, argsHash = sha256(canonicalJson(raw arguments)),
  *                        resultHash = sha256(canonicalJson(scrubbed result))
  *   - under which policy: policyHash, matchedRuleId, effect
@@ -15,6 +16,9 @@
  *   - information flow:   integrity ("trusted" | "untrusted") of the agent session
  *                         when the call was authorized, taintSources (provenance),
  *                         declassifiedBy (the approver who released a tainted call)
+ *
+ * A deny receipt carries a reasonCode and/or policyRuleId instead of the
+ * execution-only fields, and links to the audit entry of the denial.
  *
  * It contains ONLY hashes of arguments and results, never raw values or
  * credentials. Anyone with the gateway's public key can verify it offline,
@@ -34,11 +38,26 @@ import { AccountabilitySchema, CompensationPlanSchema, ReversibilitySchema } fro
 
 export const RECEIPT_DOMAIN = "gatezero-receipt-v1\n";
 export const RECEIPT_VERSION = "1.0";
+/** Used only by receipts that need a 1.1 member (effect "deny", `proofRef`); all others stay "1.0". */
+export const RECEIPT_VERSION_1_1 = "1.1";
 
 const HEX64 = z.string().regex(/^[0-9a-f]{64}$/, "64 lowercase hex characters");
 const ISO_UTC = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, "ISO-8601 UTC timestamp (…Z)");
 const UUID = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, "UUID");
 const Text = (max: number) => z.string().min(1).max(max);
+
+/**
+ * Pointer to external evidence for an approval or delegation. Format-agnostic:
+ * GateZero signs it but never parses the format, dereferences `uri` or checks
+ * the digest against anything. That is up to whoever holds the evidence.
+ */
+export const ProofRefSchema = z.strictObject({
+  format: Text(128),
+  /** sha256 of the external proof. */
+  digest: HEX64,
+  /** Where to look the proof up. Never fetched by the verifier. */
+  uri: Text(2048).optional(),
+});
 
 export const ReceiptApprovalSchema = z.strictObject({
   approvalId: z.string().regex(/^[0-9a-f]{32}$/, "approvalId"),
@@ -46,6 +65,7 @@ export const ReceiptApprovalSchema = z.strictObject({
   approvedAt: ISO_UTC,
   /** The argument hash the human approval was bound to (must equal the receipt's argsHash). */
   argsHash: HEX64,
+  proofRef: ProofRefSchema.optional(),
 });
 
 export const ReceiptDelegationSchema = z.strictObject({
@@ -53,21 +73,27 @@ export const ReceiptDelegationSchema = z.strictObject({
   subject: Text(256),
   depth: z.number().int().min(0).max(16),
   chainPath: z.array(Text(256)).min(1).max(17),
+  proofRef: ProofRefSchema.optional(),
 });
 
 const ReceiptObjectSchema = z.strictObject({
-  receiptVersion: z.literal(RECEIPT_VERSION),
+  receiptVersion: z.enum([RECEIPT_VERSION, RECEIPT_VERSION_1_1]),
   receiptId: UUID,
   requestId: UUID,
   issuedAt: ISO_UTC,
   server: Text(64),
   tool: Text(256),
   argsHash: HEX64,
-  resultHash: HEX64,
-  isError: z.boolean(),
+  /** Required on executed calls, absent on denied ones (like every EXECUTION_ONLY field). */
+  resultHash: HEX64.optional(),
+  isError: z.boolean().optional(),
   policyHash: HEX64,
-  matchedRuleId: Text(128),
-  effect: z.enum(["allow", "require_approval"]),
+  /** The authorizing rule (executed calls only; a denying rule goes in `policyRuleId`). */
+  matchedRuleId: Text(128).optional(),
+  effect: z.enum(["allow", "require_approval", "deny"]),
+  /** Deny receipts only, at least one of the two: machine-readable reason / the denying rule. */
+  reasonCode: Text(128).optional(),
+  policyRuleId: Text(128).optional(),
   approval: ReceiptApprovalSchema.optional(),
   delegation: ReceiptDelegationSchema.optional(),
   /** Amount committed against the budget for this call (integer minor units). */
@@ -92,7 +118,33 @@ const ReceiptObjectSchema = z.strictObject({
   signature: z.string().regex(SIGNATURE_PATTERN, "Ed25519 signature (base64url)"),
 });
 
+const REQUIRED_WHEN_EXECUTED = ["resultHash", "isError", "matchedRuleId"] as const;
+const EXECUTION_ONLY = [...REQUIRED_WHEN_EXECUTED, "approval", "spend", "declassifiedBy", "reversibility", "accountability", "compensationPlan"] as const;
+const DENY_ONLY = ["reasonCode", "policyRuleId"] as const;
+
+type VersionedFields = Pick<z.infer<typeof ReceiptObjectSchema>, "effect" | "approval" | "delegation">;
+const needsVersion11 = (r: VersionedFields): boolean => r.effect === "deny" || r.approval?.proofRef !== undefined || r.delegation?.proofRef !== undefined;
+
 export const ActionReceiptSchema = ReceiptObjectSchema.superRefine((r, ctx) => {
+  // "1.0" is frozen: anything it did not have needs "1.1", so 1.0 verifiers are never handed unknown members under their own version.
+  if (r.receiptVersion === RECEIPT_VERSION && needsVersion11(r)) {
+    ctx.addIssue({ code: "custom", path: ["receiptVersion"], message: `deny receipts and proofRef need receiptVersion "${RECEIPT_VERSION_1_1}"` });
+  }
+  if (r.effect === "deny") {
+    for (const field of EXECUTION_ONLY) {
+      if (r[field] !== undefined) ctx.addIssue({ code: "custom", path: [field], message: "deny receipts must not carry execution fields" });
+    }
+    if (DENY_ONLY.every((field) => r[field] === undefined)) {
+      ctx.addIssue({ code: "custom", path: ["reasonCode"], message: "deny receipts must include reasonCode or policyRuleId" });
+    }
+  } else {
+    for (const field of REQUIRED_WHEN_EXECUTED) {
+      if (r[field] === undefined) ctx.addIssue({ code: "custom", path: [field], message: "required for an executed call" });
+    }
+    for (const field of DENY_ONLY) {
+      if (r[field] !== undefined) ctx.addIssue({ code: "custom", path: [field], message: "only deny receipts may carry this field" });
+    }
+  }
   // Internal consistency: a human-approved receipt must carry its approval, bound to the same arguments.
   if (r.effect === "require_approval" && r.approval === undefined) {
     ctx.addIssue({ code: "custom", path: ["approval"], message: "require_approval receipts must include the approval" });
@@ -136,6 +188,7 @@ export const ActionReceiptSchema = ReceiptObjectSchema.superRefine((r, ctx) => {
 });
 
 export type ActionReceipt = z.infer<typeof ActionReceiptSchema>;
+export type ProofRef = z.infer<typeof ProofRefSchema>;
 /** What the gateway supplies; receiptVersion, keyId and signature are added on issue. */
 export type ActionReceiptBody = Omit<ActionReceipt, "receiptVersion" | "keyId" | "signature">;
 
@@ -160,9 +213,10 @@ export function resultForReceipt(result: unknown): unknown {
 
 const message = (unsigned: Omit<ActionReceipt, "signature">): Buffer => Buffer.from(RECEIPT_DOMAIN + canonicalJson(unsigned), "utf8");
 
-/** Sign a receipt. Throws on an invalid body (never signs something that would not verify). */
+/** Sign a receipt ("1.0" unless it uses a 1.1 member). Throws on an invalid body (never signs something that would not verify). */
 export function issueActionReceipt(body: ActionReceiptBody, signer: SigningKey): ActionReceipt {
-  const unsigned = ReceiptObjectSchema.omit({ signature: true }).parse({ ...body, receiptVersion: RECEIPT_VERSION, keyId: signer.keyId });
+  const receiptVersion = needsVersion11(body) ? RECEIPT_VERSION_1_1 : RECEIPT_VERSION;
+  const unsigned = ReceiptObjectSchema.omit({ signature: true }).parse({ ...body, receiptVersion, keyId: signer.keyId });
   const signature = sign(null, message(unsigned), signer.privateKey).toString("base64url");
   return Object.freeze(ActionReceiptSchema.parse({ ...unsigned, signature }));
 }
@@ -188,7 +242,10 @@ const hexEqual = (a: string, b: string): boolean => {
   return x.length === 32 && y.length === 32 && timingSafeEqual(x, y);
 };
 
-/** Verify a receipt offline. Never throws. */
+/**
+ * Verify a receipt offline. Never throws. `ok: true` means the statement is
+ * authentic, NOT that the call ran: check `receipt.effect !== "deny"` for that.
+ */
 export function verifyActionReceipt(receipt: unknown, options: VerifyReceiptOptions): ReceiptVerifyResult {
   try {
     return verifyUnsafe(receipt, options);
@@ -204,6 +261,9 @@ function verifyUnsafe(receipt: unknown, options: VerifyReceiptOptions): ReceiptV
     return { ok: false, code: "INVALID_RECEIPT", reason: `Receipt does not match the schema (${issue?.path.map(String).join(".") ?? ""}: ${issue?.message ?? "invalid"})` };
   }
   const r = parsed.data;
+  // Canonicalize first: a receipt with a lone surrogate is INVALID_RECEIPT whatever the key.
+  const { signature, ...unsigned } = r;
+  const signingInput = message(unsigned);
 
   let key: PublicVerificationKey;
   try {
@@ -213,17 +273,19 @@ function verifyUnsafe(receipt: unknown, options: VerifyReceiptOptions): ReceiptV
   }
   if (r.keyId !== key.keyId) return { ok: false, code: "KEY_MISMATCH", reason: `Receipt was signed by key ${r.keyId}, not ${key.keyId}` };
 
-  const { signature, ...unsigned } = r;
   const bytes = Buffer.from(signature, "base64url");
-  if (bytes.length !== 64 || bytes.toString("base64url") !== signature || !verify(null, message(unsigned), key.publicKey, bytes)) {
+  if (bytes.length !== 64 || bytes.toString("base64url") !== signature || !verify(null, signingInput, key.publicKey, bytes)) {
     return { ok: false, code: "BAD_SIGNATURE", reason: "Invalid receipt signature (tampered, or signed for another purpose)" };
   }
 
   if (Object.hasOwn(options, "expectedArgs") && !hexEqual(receiptHash(options.expectedArgs ?? {}), r.argsHash)) {
     return { ok: false, code: "ARGS_MISMATCH", reason: "The supplied arguments do not match argsHash" };
   }
-  if (Object.hasOwn(options, "expectedResult") && !hexEqual(receiptHash(resultForReceipt(options.expectedResult)), r.resultHash)) {
-    return { ok: false, code: "RESULT_MISMATCH", reason: "The supplied result does not match resultHash" };
+  if (Object.hasOwn(options, "expectedResult")) {
+    if (r.resultHash === undefined) return { ok: false, code: "RESULT_MISMATCH", reason: "The call was denied: a deny receipt commits to no result" };
+    if (!hexEqual(receiptHash(resultForReceipt(options.expectedResult)), r.resultHash)) {
+      return { ok: false, code: "RESULT_MISMATCH", reason: "The supplied result does not match resultHash" };
+    }
   }
   return { ok: true, receipt: r };
 }
