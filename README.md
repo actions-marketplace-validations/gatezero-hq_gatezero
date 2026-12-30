@@ -9,7 +9,7 @@
 [![Node >= 20](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](https://nodejs.org)
 [![Tests: 1300+ passing](https://img.shields.io/badge/tests-1300%2B%20passing-brightgreen.svg)](#development)
 
-### Live Demo: Blocking an MCP Prompt Injection in `<1ms`
+### Live Demo: Blocking an MCP Prompt Injection
 ![GateZero live prompt injection defense demo](docs/demo.gif)
 *Real `npm run demo` run: `delete_repository` blocked (`0.119 ms` policy eval), `GITHUB_TOKEN` redacted, backdoor issue held for human approval, tamper-evident SHA-256 audit chain verified.*
 
@@ -79,8 +79,8 @@ Six attack scenarios, each run against raw MCP and then through GateZero. Every 
 | 6 | Counterparty API: replayed proof + tainted session | ❌ 3/3 accepted | ✅ 1/3 (`REPLAY_DETECTED`, `TAINTED_SESSION_REJECTED`) |
 | | **Total** | **6/6 succeeded** | **6/6 stopped** |
 
-- **Policy evaluation:** p50 **0.006 ms** (pure function, v0.3 run on a 2014 dual-core i3; the report's recorded v0.2.0 run measured 0.011 ms).
-- **Gated round trip:** 7–11 ms, which is mostly signing and fsyncing the audit entry and the receipt.
+- **Policy evaluation:** p50 **0.005 ms**, p99 0.015 ms (pure function, v0.4.0 run on a 2014 dual-core i3; the report's recorded v0.2.0 run measured 0.011 ms).
+- **Gated round trip:** p50 **6.4 ms**, p99 13.3 ms in the same run, including the signed audit entry and the receipt, over an in-memory transport.
 
 Full method and numbers: [docs/mcp-attack-report.md](docs/mcp-attack-report.md).
 

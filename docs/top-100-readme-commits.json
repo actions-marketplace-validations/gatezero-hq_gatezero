@@ -1,0 +1,606 @@
+{
+  "description": "README commit for each repository in top-100-data.json: the latest commit to the README before 2026-12-18T18:24:59Z, when the scan results were first committed. The scan read live READMEs and did not record commits, so these were identified afterwards from public commit history.",
+  "raw_url": "https://raw.githubusercontent.com/{repo}/{commit}/{path}",
+  "repos": [
+    {
+      "repo": "ChromeDevTools/chrome-devtools-mcp",
+      "commit": "f04017ca8f17410b8b2b9df923b4d47386b7a620",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "DeusData/codebase-memory-mcp",
+      "commit": "55281e51d1865b816cbeb64535c492090b5bc3c8",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff; identified 2026-12-30."
+    },
+    {
+      "repo": "microsoft/playwright-mcp",
+      "commit": "b3b559b83a0d064c25e890edaf32ff64abad3c38",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "ahujasid/mcp-for-blender",
+      "commit": "9911c352b131f4e2919eb4f39eb07bd12fcac656",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "DayuanJiang/next-ai-draw-io",
+      "commit": "b9665e4b8dcb5a92dcc0394e3286c5bc2df58bde",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "github/github-mcp-server",
+      "commit": "e862f7f3b65b650f837030fa81edfeacaaa790fd",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "zhouxiaoka/autoclip",
+      "commit": "53a01d5e5ef7e807f4e0518c763456087398804e",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "czlonkowski/n8n-mcp",
+      "commit": "35d8d6ab0f73d6e927846ac348e157b2a0a710aa",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "Evil0ctal/Douyin_TikTok_Download_API",
+      "commit": "5db2f09339e3e3b2847f4d1f57010db3b968584e",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "apify/apify-mcp-server",
+      "commit": "61e8aeeb556bd2e33359ae7cdfd687ed5951fcb5",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "xpzouying/xiaohongshu-mcp",
+      "commit": "9d5ce63c38050aa8ffd0c56737563127e39b9f2f",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "kajisho5/ffmpeg-skill",
+      "commit": "c883418841e4c378e0ea30efa1598b0bbad145be",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "googleapis/mcp-toolbox",
+      "commit": "546b0a379687e9128fd5016205992b290969e7cf",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "GLips/Figma-Context-MCP",
+      "commit": "02e7e8bf53135cd680929923e22e2cc852621fd1",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "0x4m4/hexstrike-ai",
+      "commit": "d689933ff579d839c676c82b231f8e98326c5f04",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "CursorTouch/Windows-MCP",
+      "commit": "294555ca6b301ed64b00ba96a64e1a14a4818977",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff; identified 2026-12-30."
+    },
+    {
+      "repo": "hangwin/mcp-chrome",
+      "commit": "d18d5d72db3b3cdbb5d89681631853f3e6213900",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "LaurieWired/GhidraMCP",
+      "commit": "1e980252087b2479a21b9ca6d82d5829538651a7",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "BeehiveInnovations/pal-mcp-server",
+      "commit": "8ca5bc4ee0961f275e7297fce7b923768fab0be1",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "mobile-next/mobile-mcp",
+      "commit": "8958e610ca5034afc71c7b2a7e26e4dd9e163357",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "mutonby/openshorts",
+      "commit": "8d45db8d89ca90086e29112cd1f5c56feaef0126",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "wonderwhy-er/DesktopCommanderMCP",
+      "commit": "ca6d4785857023beb377978598964825f72926a7",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "awslabs/mcp",
+      "commit": "2e242d19aca0fa6d93c89ebae9df0fcc3e37af5a",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "homarr-labs/dashboard-icons",
+      "commit": "a3b1928ca23eb004d33577c7473474aeb0d58bef",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "idosal/git-mcp",
+      "commit": "3763ee8d426f06d6006872d0beaf5b287e7b21c8",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "homeassistant-ai/ha-mcp",
+      "commit": "3dbdca1bc767b423d17572c955acfcbf9d6c7d7c",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "firecrawl/firecrawl-mcp-server",
+      "commit": "eb795092b32aaa5eeb78c0008646440dde485fdd",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "BrowserMCP/mcp",
+      "commit": "b1c68e5d32da02cee25c4247a973dcfc075ff276",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "AgentDeskAI/browser-tools-mcp",
+      "commit": "2b30d11677e73e09bfab72c479be83f2836da425",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "Coding-Solo/godot-mcp",
+      "commit": "469b3c21a7f4396de4841adc3750627b26fe8c6a",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "massCodeIO/massCode",
+      "commit": "666d220d16d619ab74645e7aff0cbe857a75dbcf",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "21st-dev/magic-mcp",
+      "commit": "4c9de1cef4d47d37a5a5a02880c93e4a8c3b0847",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "jacob-bd/gemini-notebook-mcp-cli",
+      "commit": "57a921fc769c101de023d9afddc6eb9fb0cced03",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "getsentry/MobileBuildMCP",
+      "commit": "3794c208d3c2aecbd811263434b8fdcf5f840d20",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "bethington/ghidra-mcp",
+      "commit": "34486bfd6dc3ef9479ed6ea265762ae29c12dae3",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "sooperset/mcp-atlassian",
+      "commit": "b5b56bf95d937d067de921356beb0d96c763b038",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "jgraph/drawio-mcp",
+      "commit": "9df36012ea205c11101f984614c11324d29872f7",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "excalidraw/excalidraw-mcp",
+      "commit": "c6d419cf34afac7fb3cd082f51c0f9a919dcacbd",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "executeautomation/mcp-playwright",
+      "commit": "d9320c3e1ce56684cbfaadaca894b59cbb2b875b",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "atilaahmettaner/tradingmcp",
+      "commit": "a8793a399aa27b2aa6444955341fada97d908a2e",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "Manavarya09/design-extract",
+      "commit": "a6e441460743aa0db478f01363b2c6876bbd761e",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "openclaw/mcporter",
+      "commit": "90bb83f934cb68f5faf463461388135a20597293",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "samuelgursky/davinci-resolve-mcp",
+      "commit": "0bab57f13ff78543192da2d0f4cf6212888017c6",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff; identified 2026-12-30."
+    },
+    {
+      "repo": "makenotion/notion-mcp-server",
+      "commit": "2cf5cabbce661b7c527617e5ad9c16a5264efa3e",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "MarkusPfundstein/mcp-obsidian",
+      "commit": "5ee0b84fa8319fd2fdf0db0ee1febb065e712a15",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "stickerdaniel/linkedin-mcp-server",
+      "commit": "213ef5b085d356516fe501b4b6bfd56bde93b6a9",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "open-webui/mcpo",
+      "commit": "f43acf5511b50249eaa8c060b2693d80975770c6",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "antvis/mcp-server-chart",
+      "commit": "e2a8fb7c185e17c75c067817ff1a2acfddf49aa1",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "haris-musa/excel-mcp-server",
+      "commit": "4eeb050010e672ac45bfc90a98f458f50fc8fea7",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "googleanalytics/google-analytics-mcp",
+      "commit": "32503a91ba23fc53ce9bc3a4778e458d7156d362",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "mixelpixx/KiCAD-MCP-Server",
+      "commit": "3e7245690eaf6a699e518fd0849c846c06ef208f",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "helloHub1212/dsh-windows-mcp",
+      "commit": "3cd881966df94ff4ad1b0af5921afdc22ceb3993",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "grafana/mcp-grafana",
+      "commit": "9bfcc242f2c66c26147ff8e10d2729ec5097c4bc",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "neka-nat/freecad-mcp",
+      "commit": "99798ba83b4a6878eaf2dcef9092c288dfe5a2bd",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "Minidoracat/mcp-feedback-enhanced",
+      "commit": "d8628bfb6670dfbc67daea9e74b896c8c0e10f74",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "taylorwilsdon/google_workspace_mcp",
+      "commit": "c0904b05390005c15f242c784129e59bd6d7dbb9",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "southleft/figma-console-mcp",
+      "commit": "037499e6b20852bc9c35143d9c19b9997cbe0e06",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "ahujasid/ableton-mcp",
+      "commit": "cdcfb11c4062469d690215ca2b5f33555bddd9ec",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "liaokongVFX/MCP-Chinese-Getting-Started-Guide",
+      "commit": "8e8b7f4452199de51ebdb3cd37791c346adbbb74",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "vybenetwork/solana-mcp-vybe",
+      "commit": "95bcd4f037ec9d88d52431ce08012e78b6ddb176",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "crystaldba/postgres-mcp",
+      "commit": "d4bb585d3c36291faec26e3859695184d8d36017",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "vibheksoni/stealth-browser-mcp",
+      "commit": "8a84a0e71a9f4d034c3668b0edaf56c575f639e9",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "blazickjp/arxiv-mcp-server",
+      "commit": "572e301bb3198962c025d5ed5e14becb86868daa",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "openags/paper-search-mcp",
+      "commit": "c1d107ed9cefba523ed899fffb8823ec03fcb5dc",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "zhizhuodemao/js-reverse-mcp",
+      "commit": "0076c14f369a5210aeaec4ab3b2080672b389a49",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "Jpisnice/shadcn-ui-mcp-server",
+      "commit": "21631f4c233df1d22e3289c996d7b75b3ca58a79",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "chrisryugj/korean-law-mcp",
+      "commit": "33ae8430e440e8ce678286c73164d5fe146f1663",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff; identified 2026-12-30."
+    },
+    {
+      "repo": "zcaceres/markdownify-mcp",
+      "commit": "bc0f97b816622b8211cc66bf81f3d7ef0508f101",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "jgravelle/jcodemunch-mcp",
+      "commit": "418b92493a6fd2ebcca621ef88178b79589df8ec",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff; identified 2026-12-30."
+    },
+    {
+      "repo": "brightdata/brightdata-mcp",
+      "commit": "5cf184fa5e5bccbf11b8ac969e260de1c32d8f68",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "srbhptl39/MCP-SuperAssistant",
+      "commit": "a00605ce11822585b4502e3755517b6b95b734b8",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "yctimlin/mcp_excalidraw",
+      "commit": "81720ac819d2325177cd6137c6ad41d52d0f5374",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "Joooook/12306-mcp",
+      "commit": "05625e46d4def49276adfb3a640fc567b5f79864",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "tavily-ai/tavily-mcp",
+      "commit": "ee0d587834992dc315212378f2c9ecfa590494a6",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "knowsuchagency/mcp2cli",
+      "commit": "9144de9c19bc5c427443fba2b2ad558e16e9064e",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff; identified 2026-12-30."
+    },
+    {
+      "repo": "6551Team/opennews-mcp",
+      "commit": "e329f36187e4a51a0878823e4fdd4d8f42134e80",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "AminForou/mcp-gsc",
+      "commit": "c14acf58e8e6cf7b825995ede92f95533864e50c",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "containers/kubernetes-mcp-server",
+      "commit": "6662cacedb31af913b605f77be7318b9ee61d199",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "jamubc/gemini-mcp-tool",
+      "commit": "588e73dfff07c29f5eeec988e886b46cc8cd6330",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "coleam00/mcp-crawl4ai-rag",
+      "commit": "a1c16f675fe0ab1b0026f4ea1103cb205080792e",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "chigwell/telegram-mcp",
+      "commit": "e64d2f3fc126e3ccd27b25ff4fccff5298f4c709",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "joshuayoes/ios-simulator-mcp",
+      "commit": "3a7d1546c1efa0228e1f4417dbfb610779b42002",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "benborla/mcp-server-mysql",
+      "commit": "29348290b4679c824817bccd894fe7d6b07969b9",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "doobidoo/mcp-memory-service",
+      "commit": "53a5293ce04d8058793759717b97f5d37058a113",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "chongdashu/unreal-mcp",
+      "commit": "4e5f00da50733190481311e254d16d137a84ef33",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "zereight/gitlab-mcp",
+      "commit": "20954877276aca69fbd7eb9147d3356aed6f3f86",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "microsoft/azure-devops-mcp",
+      "commit": "c61d4f5883ccfec8cd3c3010fab2d26ff8252628",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "mattt/iMCP",
+      "commit": "d222fccd3a36e743f5a26b526e6208d8637d0fd1",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "anysearch-ai/anysearch-mcp-server",
+      "commit": "2f8b95c5c3dfa35dd5d6c2bb292be13227324979",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "MicrosoftDocs/mcp",
+      "commit": "866ce7dc865ce2097309b0e400c8b83502674d5f",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "CoderGamester/mcp-unity",
+      "commit": "382a43a30f4dab4c7f02d770b4ec7d084813bbe4",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "arabold/docs-mcp-server",
+      "commit": "aedb847c980cb0efde727304d08b174a322b0c1e",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "googlecolab/colab-mcp",
+      "commit": "b9ab3899e0f1fa493390b1fd6d54aa2e464ecdf1",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "Mcp-Brasil/mcp-brasil",
+      "commit": "94e3c67ee28bbb6ed64caf993c9390c21eac63d4",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "mukul975/cve-mcp-server",
+      "commit": "31929be8ad4449142fe9acbe9c7db1a2e5562450",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "HexRaysSA/ida-mcp",
+      "commit": "6cb435c6d8b8ea2116b8fe6fa69253e9f1c5ce50",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "jau123/MeiGen-AI-Design-MCP",
+      "commit": "77fb1ce7099fc6005b5c53c4676899e0fcce0f11",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "bitbonsai/mcpvault",
+      "commit": "8730532e7a759b77f1a241e1ace3ef83c2906d43",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "punkpeye/mcp-remote",
+      "commit": "a59993b3012a0972a9c9a3d2ae9588e26834ebcb",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    },
+    {
+      "repo": "noopstudios/interactive-feedback-mcp",
+      "commit": "7961f851f94ee4c9ce6f39e2dcdb50d7dc5eb12a",
+      "path": "README.md",
+      "note": "Latest README commit before the cutoff."
+    }
+  ]
+}

@@ -166,6 +166,7 @@
         <a class="btn" href="#demo">Live Demo</a>
           <a class="btn" href="#scanner">Instant Scanner</a>
         <a class="btn" href="#scorecard">Top 100 Scorecard</a>
+        <a class="btn" href="mcp-runtime-boundary.html">Research</a>
         <a class="btn btn-primary" href="https://github.com/gatezero-hq/gatezero" target="_blank" rel="noopener">★ Star on GitHub</a>
       </div>
     </nav>
@@ -174,7 +175,8 @@
       <h1 id="headline">State of MCP Security: Top 100 Server Quickstart Audit</h1>
       <p>
         We statically audited the copy-paste README quickstart configs of the most popular GitHub MCP servers.
-        Static rules only — zero LLM-as-a-judge, 100% reproducible via open-source script.
+        Static rules only — zero LLM-as-a-judge. The <a href="top-100-readme-commits.json">pinned commit list</a> and detector script
+        reproduce the raw counts; 8 false positives were then removed by hand, and <a href="mcp-runtime-boundary.html#reproduce-it">each correction is documented</a>.
       </p>
       <div class="stats-grid" id="statsGrid">
         <div class="stat-card"><div class="stat-val danger" id="statAnyRisk">—</div><div class="stat-label">Ship ≥1 High/Medium default config risk</div></div>
@@ -188,7 +190,7 @@
       <section class="section" id="demo">
         <h2 class="section-title">Live Runtime Demo: Blocking an MCP Prompt Injection</h2>
         <p class="section-sub">
-          Static scanning finds bad defaults; GateZero's runtime gateway stops live attacks deterministically in <strong>&lt;1 ms</strong> ?
+          Static scanning finds bad defaults; GateZero's runtime gateway decides on each live call with deterministic policy code (p50 <strong>0.005 ms</strong> per policy evaluation) —
           blocking <code>delete_repository</code>, redacting leaked tokens, pausing backdoor actions for human approval, and writing a tamper-evident hash chain.
         </p>
         <div class="card" style="padding: 14px; text-align: center;">
@@ -284,7 +286,8 @@
 
     <footer class="footer">
       <strong>Beyond static configs:</strong> Pinning versions stops silent supply-chain drift, but runtime prompt injection, tool schema rug-pulls, and data exfiltration happen live.
-      <a href="https://github.com/gatezero-hq/gatezero" target="_blank" rel="noopener">GateZero Core</a> adds deterministic SHA-256 schema pinning, IFC taint tracking, secret scrubbing, and Ed25519 audit receipts in &lt;2ms with zero LLM-as-a-judge.
+      <a href="https://github.com/gatezero-hq/gatezero" target="_blank" rel="noopener">GateZero Core</a> adds deterministic SHA-256 schema pinning, IFC taint tracking, secret scrubbing, and Ed25519 audit receipts, with zero LLM-as-a-judge.
+      In the v0.4.0 benchmark, policy evaluation took 0.005 ms (p50) and a full gated round trip, including signing and audit logging, took 6.4 ms (p50) and 13.3 ms (p99) on a 2014 laptop. <a href="mcp-runtime-boundary.html#what-it-costs">Benchmark details</a>.
     </footer>
   </div>
 
@@ -710,7 +713,7 @@
         const df = (s.grades.D || 0) + (s.grades.F || 0);
         document.getElementById("statGradeDF").textContent = `${df}/${s.total_audited}`;
         document.getElementById("auditMeta").textContent =
-          `Last audited: ${s.generated_at} · Scope: Static analysis of default README setup snippets (not server source code). Raw results reproducible via scripts/audit_top100_mcp.py; false positives removed by manual review on ${s.corrected_at}.`;
+          `Last audited: ${s.generated_at} · Scope: Static analysis of default README setup snippets (not server source code). Raw counts reproducible from the pinned commits in top-100-readme-commits.json with the detector in scripts/audit_top100_mcp.py; 8 false positives removed by manual review on ${s.corrected_at}.`;
         renderTable();
       })
       .catch(() => {

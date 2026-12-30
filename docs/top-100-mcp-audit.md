@@ -1,6 +1,6 @@
 # State of MCP Security: Top 100 GitHub MCP Server Quickstart Audit (2026-12-18)
 
-> **Scope & Transparency Note:** This static audit evaluates **default README quickstart configurations** (the copy-paste setup snippets developers actually deploy), not server source code vulnerabilities. All scoring rules are deterministic and reproducible via `scripts/audit_top100_mcp.py`.
+> **Scope & Transparency Note:** This static audit evaluates **default README quickstart configurations** (the copy-paste setup snippets developers actually deploy), not server source code vulnerabilities. The detection rules are deterministic. Running the detector in `scripts/audit_top100_mcp.py` on the [pinned README commits](top-100-readme-commits.json) reproduces the raw counts; the figures below also include 8 manual false-positive corrections. [Steps and the full list of corrections](mcp-runtime-boundary.md#reproduce-it).
 
 ## Headline Findings
 
