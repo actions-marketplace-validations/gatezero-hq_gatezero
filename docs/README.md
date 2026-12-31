@@ -9,6 +9,9 @@
 - [Security model, known limits and roadmap](security-model.md)
 - [MCP attack benchmark report](mcp-attack-report.md)
 
+**Research**
+- [A secure MCP server still can't tell whether a tool call should happen](mcp-runtime-boundary.md) (2026-12-30)
+
 **Find and fix risk**
 - [Local scanner (`gatezero scan`)](scan.md)
 - [Draft policy generator (`gatezero learn`)](learn.md)

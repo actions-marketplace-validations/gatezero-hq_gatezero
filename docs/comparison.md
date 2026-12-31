@@ -9,7 +9,7 @@ This page compares architectural approaches—and explains when to use another t
 | Capability | Raw MCP | Container / Sandbox Gateways (e.g., Docker MCP Gateway) | Federation / Routing Gateways (e.g., ContextForge, agentgateway) | LLM Guardrail Proxies | **GateZero Core** |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Primary focus** | Direct tool execution | OS / container / network isolation | Central registry, auth, routing & telemetry | Semantic prompt / output classification | Deterministic authorization, IFC taint, spend caps & signed proof |
-| **Hot-path policy engine** | None | Container policy / tool allowlists | RBAC / route & rate policies | Probabilistic LLM / classifier call | **Pure code (`~0.006 ms` p50 eval, zero LLM)** |
+| **Hot-path policy engine** | None | Container policy / tool allowlists | RBAC / route & rate policies | Probabilistic LLM / classifier call | **Pure code (`0.005 ms` p50 eval, zero LLM)** |
 | **Fail-closed on internal error** | No | Depends on runtime config | Depends on gateway config | Often fail-open or high latency | **Yes (always denies)** |
 | **Session taint tracking (IFC)** | No | No | Rare / custom middleware | Heuristic | **Built-in (`untrusted_source` → `requires_trusted_context`)** |
 | **Credential isolation & scrubbing** | Env vars exposed to server/output | Secret injection into containers | Auth brokering / token exchange | Regex / classifier PII filters | **Vault (`AES-256-GCM`) / broker + plaintext & base64 output scrubbing** |
